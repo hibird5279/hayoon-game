@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>옵션 A 한국어 음성 비교 테스트</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex items-center justify-center">
+  <main class="w-full max-w-xl bg-white rounded-2xl shadow-lg border border-slate-200 p-6 sm:p-8 space-y-6">
+    <header class="space-y-1">
+      <h1 class="text-2xl font-bold text-slate-900">🔊 옵션 A 한국어 음성 비교</h1>
+      <p class="text-sm text-slate-600">
+        현재 기기(iPhone / PC)에 설치된 한국어 목소리를 비교해 보세요.
+      </p>
+    </header>
+
+    <!-- 빠른 비교 버튼 -->
+    <section class="space-y-3 border-t border-slate-200 pt-5">
+      <h2 class="text-sm font-semibold text-slate-700">1. 기존 vs 옵션 A 바로 비교</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button id="btnOriginal" type="button"
+          class="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-semibold text-sm transition">
+          ▶ 기존 설정<br><span class="text-xs font-normal text-slate-600">속도 1.04 · 톤 1.15</span>
+        </button>
+        <button id="btnOptABright" type="button"
+          class="px-4 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-sm transition">
+          ▶ 옵션 A (부드럽게)<br><span class="text-xs font-normal text-sky-100">속도 0.94 · 톤 1.02</span>
+        </button>
+        <button id="btnOptAWarm" type="button"
+          class="px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm transition">
+          ▶ 옵션 A (다정하게)<br><span class="text-xs font-normal text-emerald-100">속도 0.88 · 톤 1.00</span>
+        </button>
+      </div>
+      <div id="nowPlaying" class="text-xs text-slate-600 bg-slate-100 rounded-lg px-4 py-3">
+        버튼을 누르면 선택된 목소리 이름이 여기에 표시됩니다.
+      </div>
+    </section>
+
+    <!-- 테스트 문장 -->
+    <section class="space-y-2 border-t border-slate-200 pt-5">
+      <label for="sampleText" class="block text-sm font-semibold text-slate-700">2. 테스트 문장</label>
+      <select id="sampleText" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm bg-white">
+        <option value="하윤아, 떨어지는 돌을 슝슝 피해봐! 준비됐니?">시작 안내: 하윤아, 떨어지는 돌을 슝슝 피해봐! 준비됐니?</option>
+        <option value="하윤아, 왼쪽 돌 조심! 오른쪽으로 슝!">방향 안내: 하윤아, 왼쪽 돌 조심! 오른쪽으로 슝!</option>
+        <option value="우와! 하윤이 정말 잘했어! 별 잡았다! 최고야!">칭찬 멘트: 우와! 하윤이 정말 잘했어! 별 잡았다! 최고야!</option>
+      </select>
+    </section>
+
+    <!-- 직접 목소리 & 슬라이더 조절 -->
+    <section class="space-y-4 border-t border-slate-200 pt-5">
+      <h2 class="text-sm font-semibold text-slate-700">3. 내 기기 한국어 목소리 직접 고르기</h2>
+      <div>
+        <label for="voiceSelect" class="block text-xs text-slate-600 mb-1">감지된 한국어 음성 (<span id="voiceCount">0</span>개)</label>
+        <select id="voiceSelect" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm bg-white"></select>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label for="rateRange" class="block text-xs text-slate-600 mb-1">속도 (rate): <b id="rateVal">0.94</b></label>
+          <input id="rateRange" type="range" min="0.7" max="1.2" step="0.02" value="0.94" class="w-full" />
+        </div>
+        <div>
+          <label for="pitchRange" class="block text-xs text-slate-600 mb-1">높낮이 (pitch): <b id="pitchVal">1.02</b></label>
+          <input id="pitchRange" type="range" min="0.8" max="1.3" step="0.02" value="1.02" class="w-full" />
+        </div>
+      </div>
+
+      <button id="btnCustom" type="button"
+        class="w-full px-4 py-3 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold text-sm transition">
+        🗣️ 선택한 목소리로 듣기
+      </button>
+    </section>
+
+    <footer class="text-xs text-slate-500 border-t border-slate-200 pt-4 leading-relaxed">
+      💡 <b>iPhone 팁:</b> 아이폰 <i>설정 → 손쉬운 사용 → 음성 콘텐츠 → 음성 → 한국어</i>에서
+      <b>유나(향상됨)</b> 또는 <b>소라(향상됨)</b>를 무료 다운로드하면 목록에 자동으로 나타나 훨씬 부드럽게 들립니다.
+    </footer>
+  </main>
+
+  <script>
+    const voiceSelect = document.getElementById('voiceSelect');
+    const voiceCount = document.getElementById('voiceCount');
+    const sampleText = document.getElementById('sampleText');
+    const rateRange = document.getElementById('rateRange');
+    const pitchRange = document.getElementById('pitchRange');
+    const rateVal = document.getElementById('rateVal');
+    const pitchVal = document.getElementById('pitchVal');
+    const nowPlaying = document.getElementById('nowPlaying');
+
+    let koVoices = [];
+
+    function scoreVoice(v) {
+      const name = (v.name || '').toLowerCase();
+      let score = 0;
+      if (name.includes('natural') || name.includes('online')) score += 100;
+      if (name.includes('sunhi') || name.includes('선희')) score += 40;
+      if (name.includes('premium') || name.includes('프리미엄')) score += 90;
+      if (name.includes('enhanced') || name.includes('향상됨')) score += 80;
+      if (name.includes('sora') || name.includes('소라')) score += 35;
+      if (name.includes('yuna') || name.includes('유나')) score += 30;
+      if (name.includes('google')) score += 25;
+      if (name.includes('heami')) score -= 10;
+      return score;
+    }
+
+    function loadVoices() {
+      const all = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+      const rawKo = all.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
+      koVoices = [...rawKo].sort((a, b) => scoreVoice(b) - scoreVoice(a));
+
+      voiceCount.textContent = koVoices.length;
+      const prev = voiceSelect.value;
+      voiceSelect.innerHTML = '';
+
+      if (koVoices.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '한국어 음성을 불러오는 중... (버튼을 눌러보세요)';
+        voiceSelect.appendChild(opt);
+        return;
+      }
+
+      koVoices.forEach((v, idx) => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = `${idx === 0 ? '★ 추천 | ' : ''}${v.name} (${v.lang})`;
+        voiceSelect.appendChild(opt);
+      });
+
+      if (prev && koVoices.some(v => v.name === prev)) {
+        voiceSelect.value = prev;
+      }
+    }
+
+    function speakTest({ voice, rate, pitch, label }) {
+      if (!('speechSynthesis' in window)) {
+        nowPlaying.textContent = '이 브라우저는 음성 합성을 지원하지 않습니다.';
+        return;
+      }
+      if (koVoices.length === 0) loadVoices();
+
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(sampleText.value);
+      utter.lang = 'ko-KR';
+      utter.rate = rate;
+      utter.pitch = pitch;
+      if (voice) utter.voice = voice;
+
+      nowPlaying.textContent = `[${label}] 재생 중 → ${voice ? voice.name : '브라우저 기본'} (속도 ${rate}, 톤 ${pitch})`;
+      window.speechSynthesis.speak(utter);
+    }
+
+    document.getElementById('btnOriginal').addEventListener('click', () => {
+      const all = window.speechSynthesis.getVoices();
+      const firstKo = all.find(v => v.lang && v.lang.toLowerCase().includes('ko'));
+      speakTest({ voice: firstKo, rate: 1.04, pitch: 1.15, label: '기존 설정' });
+    });
+
+    document.getElementById('btnOptABright').addEventListener('click', () => {
+      loadVoices();
+      speakTest({ voice: koVoices[0], rate: 0.94, pitch: 1.02, label: '옵션 A 부드럽게' });
+    });
+
+    document.getElementById('btnOptAWarm').addEventListener('click', () => {
+      loadVoices();
+      speakTest({ voice: koVoices[0], rate: 0.88, pitch: 1.00, label: '옵션 A 다정하게' });
+    });
+
+    document.getElementById('btnCustom').addEventListener('click', () => {
+      loadVoices();
+      const chosen = koVoices.find(v => v.name === voiceSelect.value) || koVoices[0];
+      speakTest({
+        voice: chosen,
+        rate: parseFloat(rateRange.value),
+        pitch: parseFloat(pitchRange.value),
+        label: '직접 선택'
+      });
+    });
+
+    rateRange.addEventListener('input', () => { rateVal.textContent = rateRange.value; });
+    pitchRange.addEventListener('input', () => { pitchVal.textContent = pitchRange.value; });
+
+    loadVoices();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  </script>
+</body>
+</html>
