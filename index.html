@@ -409,6 +409,26 @@
     </div>
   </div>
 
+  <!-- 공용: iPhone Safari 전체화면 안내 모달 (허브·인게임 모두 표시) -->
+  <div id="fullscreenGuideModal" class="hidden fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-4">
+    <div class="pixel-box rounded-2xl p-6 max-w-md w-full text-left space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xl sm:text-2xl text-slate-900">📱 아이폰 전체화면 방법</h2>
+        <button id="fsGuideCloseTop" type="button" class="pixel-btn bg-slate-200 text-slate-900 px-3 py-1 rounded-lg text-sm">✕</button>
+      </div>
+      <p id="fsGuideLead" class="text-sm sm:text-base text-slate-700 leading-relaxed">
+        아이폰 Safari는 보안 정책상 웹 버튼으로 주소창을 직접 숨길 수 없어요. 아래 2가지 중 하나로 실행하면 <b>완전한 전체화면</b>이 됩니다!
+      </p>
+      <div class="border-t-2 border-dashed border-slate-300 pt-3 space-y-2.5 text-sm sm:text-base text-slate-800">
+        <p><b>① 가장 추천 (주소창 100% 제거):</b><br>Safari 하단 <b>[공유 ⬆️]</b> → <b>[홈 화면에 추가]</b> 후 홈 화면 아이콘으로 실행</p>
+        <p><b>② 지금 바로 넓게 보기:</b><br>주소창 왼쪽 <b>[가나 / AA]</b> (또는 <b>[≡]</b>) → <b>[도구 막대 가리기]</b> 선택</p>
+      </div>
+      <button id="fsGuideOkBtn" type="button" class="pixel-btn w-full bg-emerald-400 text-slate-900 py-2.5 rounded-xl text-base sm:text-lg font-bold">
+        알겠어요!
+      </button>
+    </div>
+  </div>
+
   <!-- =========================================================
        3. 메인 스크립트 (공통 엔진 + GAMES 레지스트리)
        ========================================================= -->
@@ -1808,33 +1828,60 @@
       window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
     }
 
-    // 전체화면 토글 (지원 기기 Fullscreen API + iPhone Safari 홈화면 안내)
+    // 전체화면 토글 (지원 기기 Fullscreen API + iPhone Safari 안내 모달)
     const hubTipText = document.getElementById('hubTipText');
     const hubFullscreenBtn = document.getElementById('hubFullscreenBtn');
     const hudFullscreenBtn = document.getElementById('hudFullscreenBtn');
+    const fullscreenGuideModal = document.getElementById('fullscreenGuideModal');
+    const fsGuideLead = document.getElementById('fsGuideLead');
+
+    function isStandaloneMode() {
+      return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    }
+
+    function openFullscreenGuide(customLead) {
+      if (customLead) fsGuideLead.innerHTML = customLead;
+      fullscreenGuideModal.classList.remove('hidden');
+    }
+
+    function closeFullscreenGuide() {
+      fullscreenGuideModal.classList.add('hidden');
+    }
+    document.getElementById('fsGuideCloseTop').addEventListener('click', closeFullscreenGuide);
+    document.getElementById('fsGuideOkBtn').addEventListener('click', closeFullscreenGuide);
 
     function updateFullscreenButtons() {
-      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement) || isStandaloneMode();
       hubFullscreenBtn.textContent = isFs ? '✕ 전체화면 해제' : '⛶ 전체화면';
       hudFullscreenBtn.textContent = isFs ? '✕' : '⛶';
     }
 
     async function toggleFullscreen() {
+      if (isStandaloneMode()) {
+        const msg = '✨ 이미 홈 화면 전체화면 모드로 실행 중이에요!';
+        hubTipText.textContent = msg;
+        if (engine.mode === 'playing') engine.ui.showSpeech(msg);
+        return;
+      }
+
       const docEl = document.documentElement;
       const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      const canNativeFs = Boolean(
+        (document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+        (docEl.requestFullscreen || docEl.webkitRequestFullscreen)
+      );
+
+      if (!canNativeFs) {
+        openFullscreenGuide();
+        return;
+      }
+
       try {
         if (!isFs) {
           if (docEl.requestFullscreen) {
             await docEl.requestFullscreen();
           } else if (docEl.webkitRequestFullscreen) {
             docEl.webkitRequestFullscreen();
-          } else {
-            const msg = '📱 아이폰 Safari에서는 하단 [공유 ↑] → [홈 화면에 추가]로 실행하면 주소창 없는 전체화면이 됩니다!';
-            if (engine.mode === 'playing') {
-              engine.ui.showSpeech(msg);
-            } else {
-              hubTipText.textContent = msg;
-            }
           }
         } else {
           if (document.exitFullscreen) {
@@ -1845,6 +1892,7 @@
         }
       } catch (e) {
         console.warn('Fullscreen toggle failed:', e);
+        openFullscreenGuide('현재 브라우저에서 자동 전체화면이 차단되어 있어요. 아래 방법으로 전체화면을 켤 수 있습니다!');
       }
       setTimeout(resizeCanvas, 120);
       updateFullscreenButtons();
@@ -1853,6 +1901,7 @@
     hudFullscreenBtn.addEventListener('click', toggleFullscreen);
     document.addEventListener('fullscreenchange', () => { updateFullscreenButtons(); resizeCanvas(); });
     document.addEventListener('webkitfullscreenchange', () => { updateFullscreenButtons(); resizeCanvas(); });
+    updateFullscreenButtons();
 
     // 버튼 이벤트 바인딩
     document.getElementById('testVoiceBtn').addEventListener('click', () => {
