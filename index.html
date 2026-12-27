@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="하윤 오락실" />
   <title>16비트 모션 오락실 - 돌 피하기</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -114,9 +118,48 @@
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
     }
+
+    /* 가로 모드 노치(Safe Area) 여백 */
+    .safe-hud {
+      padding-top: max(0.5rem, env(safe-area-inset-top));
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+    .safe-calib {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+      padding-left: max(1rem, env(safe-area-inset-left));
+      padding-right: max(1rem, env(safe-area-inset-right));
+    }
+
+    /* 아이폰 가로 모드(낮은 높이) 허브 컴팩트 최적화 */
+    @media (orientation: landscape) and (max-height: 500px) {
+      #hubInner {
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+      }
+      #hubTitleBox {
+        padding: 0.45rem 1.25rem;
+      }
+      #hubTitle {
+        font-size: 1.35rem;
+      }
+      #hubSettingsBar {
+        padding: 0.55rem 0.85rem;
+        margin-bottom: 0.65rem;
+        gap: 0.5rem;
+      }
+      #gamesGrid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+      #hubFooterFloor {
+        height: 2rem;
+      }
+    }
   </style>
 </head>
-<body class="w-screen h-screen relative">
+<body class="w-screen h-[100dvh] relative">
 
   <!-- 숨겨진 전면 카메라 비디오 (iOS Safari 필수 속성 포함, display:none 회피) -->
   <video id="cameraVideo" playsinline webkit-playsinline muted autoplay class="fixed -left-10 -top-10 w-px h-px opacity-0 pointer-events-none"></video>
@@ -139,18 +182,18 @@
     </div>
 
     <!-- 상단 콘텐츠 -->
-    <div class="relative z-10 w-full max-w-5xl mx-auto px-4 pt-4 pb-6 flex-1 flex flex-col justify-center">
+    <div id="hubInner" class="relative z-10 w-full max-w-5xl mx-auto px-4 pt-4 pb-6 flex-1 flex flex-col justify-center">
       <!-- 타이틀 -->
-      <div class="text-center mb-4">
-        <div class="inline-block pixel-box px-6 py-4 sm:px-9 sm:py-5 rounded-xl bg-amber-300">
+      <div class="text-center mb-3 sm:mb-4">
+        <div id="hubTitleBox" class="inline-block pixel-box px-6 py-4 sm:px-9 sm:py-5 rounded-xl bg-amber-300">
           <h1 id="hubTitle" class="text-2xl sm:text-4xl text-slate-900 tracking-wide">
             ★ 하윤이의 16비트 모션 오락실 ★
           </h1>
         </div>
       </div>
 
-      <!-- 이름 / 키 / 음성 테스트 바 -->
-      <div class="pixel-box rounded-xl p-4 sm:p-5 mb-5 flex flex-wrap items-center justify-center gap-3">
+      <!-- 이름 / 키 / 목소리 / 전체화면 바 -->
+      <div id="hubSettingsBar" class="pixel-box rounded-xl p-4 sm:p-5 mb-5 flex flex-wrap items-center justify-center gap-3">
         <div class="flex items-center gap-2">
           <label for="childNameInput" class="text-base sm:text-lg text-slate-800">👶 이름</label>
           <input
@@ -175,6 +218,17 @@
           <span class="text-base sm:text-lg">cm</span>
         </div>
 
+        <div class="flex items-center gap-2">
+          <label for="voiceSelect" class="text-base sm:text-lg text-slate-800">🗣️ 목소리</label>
+          <select
+            id="voiceSelect"
+            class="max-w-[165px] sm:max-w-[200px] px-2.5 py-1.5 bg-emerald-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
+          >
+            <option value="auto">★ 자동 추천 (부드럽게)</option>
+            <option value="system">시스템 기본 한국어</option>
+          </select>
+        </div>
+
         <button
           id="testVoiceBtn"
           type="button"
@@ -182,18 +236,27 @@
         >
           🔊 이름 테스트
         </button>
+
+        <button
+          id="hubFullscreenBtn"
+          type="button"
+          class="pixel-btn bg-amber-200 hover:bg-amber-300 text-slate-900 px-3.5 py-2 rounded-lg text-base sm:text-lg font-bold"
+          title="전체화면 전환"
+        >
+          ⛶ 전체화면
+        </button>
       </div>
 
       <!-- 확장형 게임 카드 그리드 (GAMES 레지스트리에서 자동 렌더링) -->
       <div id="gamesGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
-      <p class="text-center text-xs sm:text-sm text-slate-800 bg-white/75 rounded-lg py-1.5 px-3 mt-4 mx-auto">
+      <p id="hubTipText" class="text-center text-xs sm:text-sm text-slate-800 bg-white/80 rounded-lg py-2 px-4 mt-3 mx-auto">
         💡 아이폰 Safari에서는 무음 스위치를 끄고 <b>[🔊 이름 테스트]</b>를 먼저 눌러 소리를 켜주세요!
       </p>
     </div>
 
     <!-- 하단 16비트 잔디·벽돌 바닥 -->
-    <div class="pixel-floor h-12 sm:h-14 w-full shrink-0 relative z-10"></div>
+    <div id="hubFooterFloor" class="pixel-floor h-12 sm:h-14 w-full shrink-0 relative z-10"></div>
   </div>
 
   <!-- =========================================================
@@ -203,7 +266,7 @@
     <canvas id="mainCanvas"></canvas>
 
     <!-- 2-A. 캘리브레이션 오버레이 UI -->
-    <div id="calibrationUI" class="hidden fixed inset-0 z-40 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+    <div id="calibrationUI" class="hidden fixed inset-0 z-40 pointer-events-none flex flex-col justify-between safe-calib">
       <!-- 상단 안내 -->
       <div class="flex items-center justify-between gap-2">
         <button
@@ -249,7 +312,7 @@
     </div>
 
     <!-- 2-B. 인게임 상단 HUD -->
-    <div id="gameHUD" class="hidden fixed top-0 left-0 right-0 z-40 p-2 sm:p-3 pointer-events-none">
+    <div id="gameHUD" class="hidden fixed top-0 left-0 right-0 z-40 safe-hud pointer-events-none">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <!-- 좌측: 메뉴 + 스테이지 + 점수 -->
         <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
@@ -273,7 +336,7 @@
           ♥♥♥
         </div>
 
-        <!-- 우측: BGM / 음성 토글 & 말풍선 -->
+        <!-- 우측: BGM / 음성 / 전체화면 토글 -->
         <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           <button
             id="bgmToggleBtn"
@@ -288,6 +351,14 @@
             class="pixel-btn bg-sky-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm"
           >
             🗣️ 음성 ON
+          </button>
+          <button
+            id="hudFullscreenBtn"
+            type="button"
+            class="pixel-btn bg-white text-slate-900 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm"
+            title="전체화면 전환"
+          >
+            ⛶
           </button>
         </div>
       </div>
@@ -379,9 +450,13 @@
         this.tempoBpm = 132;
         this.isDucking = false;
         this.duckFallbackTimer = null;
+        this.speakDelayTimer = null;
+        this.startGuardTimer = null;
         this.lastTtsTime = 0;
         this.ttsUnlocked = false;
         this.currentUtterId = 0;
+        this.selectedVoiceName = 'auto';
+        this._activeUtterance = null;
         this.onSpeechCallback = null;
 
         // 밝은 슈퍼마리오풍 16비트 멜로디 (Hz, 0은 쉼표)
@@ -399,7 +474,7 @@
         ];
       }
 
-      unlock() {
+      unlock({ skipTtsWarmup = false } = {}) {
         try {
           if (!this.ctx) {
             const AC = window.AudioContext || window.webkitAudioContext;
@@ -425,11 +500,11 @@
             src.connect(this.ctx.destination);
             src.start(0);
           }
-          // iOS Safari TTS 목록 워밍업 및 첫 터치 무음 발화 잠금 해제
+          // iOS Safari TTS 목록 워밍업 (실제 발화 직전에는 빈 워밍업 생략해 cancel 충돌 방지)
           if ('speechSynthesis' in window) {
             window.speechSynthesis.getVoices();
-            if (!this.ttsUnlocked && !window.speechSynthesis.speaking) {
-              const warmup = new SpeechSynthesisUtterance('');
+            if (!skipTtsWarmup && !this.ttsUnlocked && !window.speechSynthesis.speaking) {
+              const warmup = new SpeechSynthesisUtterance(' ');
               warmup.lang = 'ko-KR';
               warmup.volume = 0;
               window.speechSynthesis.speak(warmup);
@@ -439,6 +514,37 @@
         } catch (e) {
           console.warn('Audio unlock error:', e);
         }
+      }
+
+      getKoreanVoices() {
+        if (!('speechSynthesis' in window)) return [];
+        const all = window.speechSynthesis.getVoices() || [];
+        const scoreVoice = (v) => {
+          const name = (v.name || '').toLowerCase();
+          let s = 0;
+          if (name.includes('natural') || name.includes('online')) s += 100;
+          if (name.includes('sunhi') || name.includes('선희')) s += 40;
+          if (name.includes('premium') || name.includes('프리미엄')) s += 90;
+          if (name.includes('enhanced') || name.includes('향상됨')) s += 80;
+          if (name.includes('sora') || name.includes('소라')) s += 35;
+          if (name.includes('yuna') || name.includes('유나')) s += 30;
+          if (name.includes('google')) s += 25;
+          if (name.includes('heami')) s -= 10;
+          return s;
+        };
+        return all
+          .filter(v => v.lang && v.lang.toLowerCase().includes('ko'))
+          .sort((a, b) => scoreVoice(b) - scoreVoice(a));
+      }
+
+      _pickVoice() {
+        if (this.selectedVoiceName === 'system') return null;
+        const koVoices = this.getKoreanVoices();
+        if (koVoices.length === 0) return null;
+        if (this.selectedVoiceName && this.selectedVoiceName !== 'auto') {
+          return koVoices.find(v => v.name === this.selectedVoiceName) || koVoices[0];
+        }
+        return koVoices[0];
       }
 
       setTempoByStage(stage) {
@@ -545,39 +651,86 @@
         if (!('speechSynthesis' in window)) return;
 
         try {
-          if (priority) {
-            window.speechSynthesis.cancel();
-          } else if (window.speechSynthesis.speaking) {
-            return;
+          const synth = window.speechSynthesis;
+          const isBusy = synth.speaking || synth.pending;
+
+          if (!priority && isBusy) return;
+
+          if (this.speakDelayTimer) {
+            clearTimeout(this.speakDelayTimer);
+            this.speakDelayTimer = null;
+          }
+          if (this.startGuardTimer) {
+            clearTimeout(this.startGuardTimer);
+            this.startGuardTimer = null;
           }
 
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'ko-KR';
-          utter.rate = 1.04;
-          utter.pitch = 1.15;
-
-          const voices = window.speechSynthesis.getVoices();
-          const koVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes('ko'));
-          if (koVoice) utter.voice = koVoice;
-
           const myId = ++this.currentUtterId;
+          this.lastTtsTime = now;
+          this.ttsUnlocked = true;
           this._duckBgm(true);
+
           if (this.duckFallbackTimer) clearTimeout(this.duckFallbackTimer);
           // iOS Safari에서 onend 누락 대비 안전 복구 타이머
           this.duckFallbackTimer = setTimeout(() => {
             if (myId === this.currentUtterId) this._duckBgm(false);
-          }, 4500);
+          }, 5000);
 
-          const restore = () => {
+          const runSpeak = (useSystemFallback = false) => {
             if (myId !== this.currentUtterId) return;
-            if (this.duckFallbackTimer) clearTimeout(this.duckFallbackTimer);
-            this._duckBgm(false);
-          };
-          utter.onend = restore;
-          utter.onerror = restore;
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'ko-KR';
+            // 옵션 A: 부드럽고 자연스러운 속도·높낮이 튜닝
+            utter.rate = 0.94;
+            utter.pitch = 1.02;
 
-          this.lastTtsTime = now;
-          window.speechSynthesis.speak(utter);
+            const chosenVoice = useSystemFallback ? null : this._pickVoice();
+            if (chosenVoice) utter.voice = chosenVoice;
+
+            let started = false;
+            const restore = () => {
+              if (myId !== this.currentUtterId) return;
+              if (this.startGuardTimer) clearTimeout(this.startGuardTimer);
+              if (this.duckFallbackTimer) clearTimeout(this.duckFallbackTimer);
+              this._duckBgm(false);
+            };
+
+            utter.onstart = () => {
+              started = true;
+              if (this.startGuardTimer) clearTimeout(this.startGuardTimer);
+            };
+            utter.onend = restore;
+            utter.onerror = () => {
+              if (!useSystemFallback && chosenVoice && myId === this.currentUtterId) {
+                runSpeak(true);
+              } else {
+                restore();
+              }
+            };
+
+            // iOS Safari GC로 이벤트 증발 방지
+            this._activeUtterance = utter;
+            if (synth.paused) synth.resume();
+            synth.speak(utter);
+
+            // iOS Safari에서 향상됨 voice 객체 지정 시 무응답 버그 → 시스템 기본 한국어로 자동 폴백
+            if (!useSystemFallback && chosenVoice) {
+              this.startGuardTimer = setTimeout(() => {
+                if (!started && myId === this.currentUtterId) {
+                  synth.cancel();
+                  setTimeout(() => runSpeak(true), 60);
+                }
+              }, 1100);
+            }
+          };
+
+          // iOS Safari 핵심 방어: speaking 중일 때만 cancel()하고 60ms 뒤 발화, 아니면 즉시 동기 발화
+          if (priority && isBusy) {
+            synth.cancel();
+            this.speakDelayTimer = setTimeout(() => runSpeak(false), 60);
+          } else {
+            runSpeak(false);
+          }
         } catch (e) {
           this._duckBgm(false);
         }
@@ -585,6 +738,8 @@
 
       cancelTts() {
         this.currentUtterId++;
+        if (this.speakDelayTimer) clearTimeout(this.speakDelayTimer);
+        if (this.startGuardTimer) clearTimeout(this.startGuardTimer);
         if (this.duckFallbackTimer) clearTimeout(this.duckFallbackTimer);
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         this._duckBgm(false);
@@ -1397,11 +1552,25 @@
       if (engine.mode === 'playing') engine.ui.showSpeech(txt);
     };
 
+    let canvasLogicalW = window.innerWidth;
+    let canvasLogicalH = window.innerHeight;
+
     function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      canvasLogicalW = Math.max(1, Math.round(vw));
+      canvasLogicalH = Math.max(1, Math.round(vh));
+      // Retina 2x 고해상도 렌더링 (TV 미러링 선명도 확보)
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(canvasLogicalW * dpr);
+      canvas.height = Math.round(canvasLogicalH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resizeCanvas);
+    }
     resizeCanvas();
 
     // 터치/마우스 포인터 (터치 모드용)
@@ -1507,8 +1676,8 @@
     function mainLoop(timestamp) {
       const dt = Math.min(0.05, (timestamp - engine.lastTime) / 1000);
       engine.lastTime = timestamp;
-      const w = canvas.width;
-      const h = canvas.height;
+      const w = canvasLogicalW;
+      const h = canvasLogicalH;
 
       if (engine.mode === 'calibration') {
         engine.camera.detect(timestamp);
@@ -1600,10 +1769,96 @@
       }
     }
 
+    // 목소리 목록 동기화 (옵션 A)
+    const voiceSelect = document.getElementById('voiceSelect');
+    function populateVoiceSelect() {
+      const koVoices = engine.audio.getKoreanVoices();
+      const prev = voiceSelect.value || 'auto';
+      voiceSelect.innerHTML = '';
+
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'auto';
+      autoOpt.textContent = koVoices[0]
+        ? `★ 자동 추천 (${koVoices[0].name})`
+        : '★ 자동 추천 (부드럽게)';
+      voiceSelect.appendChild(autoOpt);
+
+      const sysOpt = document.createElement('option');
+      sysOpt.value = 'system';
+      sysOpt.textContent = '시스템 기본 한국어 (iOS 권장)';
+      voiceSelect.appendChild(sysOpt);
+
+      koVoices.forEach((v) => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = v.name;
+        voiceSelect.appendChild(opt);
+      });
+
+      if ([...voiceSelect.options].some(o => o.value === prev)) {
+        voiceSelect.value = prev;
+      }
+      engine.audio.selectedVoiceName = voiceSelect.value;
+    }
+    voiceSelect.addEventListener('change', () => {
+      engine.audio.selectedVoiceName = voiceSelect.value;
+    });
+    populateVoiceSelect();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
+    }
+
+    // 전체화면 토글 (지원 기기 Fullscreen API + iPhone Safari 홈화면 안내)
+    const hubTipText = document.getElementById('hubTipText');
+    const hubFullscreenBtn = document.getElementById('hubFullscreenBtn');
+    const hudFullscreenBtn = document.getElementById('hudFullscreenBtn');
+
+    function updateFullscreenButtons() {
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      hubFullscreenBtn.textContent = isFs ? '✕ 전체화면 해제' : '⛶ 전체화면';
+      hudFullscreenBtn.textContent = isFs ? '✕' : '⛶';
+    }
+
+    async function toggleFullscreen() {
+      const docEl = document.documentElement;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      try {
+        if (!isFs) {
+          if (docEl.requestFullscreen) {
+            await docEl.requestFullscreen();
+          } else if (docEl.webkitRequestFullscreen) {
+            docEl.webkitRequestFullscreen();
+          } else {
+            const msg = '📱 아이폰 Safari에서는 하단 [공유 ↑] → [홈 화면에 추가]로 실행하면 주소창 없는 전체화면이 됩니다!';
+            if (engine.mode === 'playing') {
+              engine.ui.showSpeech(msg);
+            } else {
+              hubTipText.textContent = msg;
+            }
+          }
+        } else {
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          }
+        }
+      } catch (e) {
+        console.warn('Fullscreen toggle failed:', e);
+      }
+      setTimeout(resizeCanvas, 120);
+      updateFullscreenButtons();
+    }
+    hubFullscreenBtn.addEventListener('click', toggleFullscreen);
+    hudFullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => { updateFullscreenButtons(); resizeCanvas(); });
+    document.addEventListener('webkitfullscreenchange', () => { updateFullscreenButtons(); resizeCanvas(); });
+
     // 버튼 이벤트 바인딩
     document.getElementById('testVoiceBtn').addEventListener('click', () => {
       updateChildMeta();
-      engine.audio.unlock();
+      populateVoiceSelect();
+      engine.audio.unlock({ skipTtsWarmup: true });
       engine.audio.playSfx('star');
       const voc = getVocative(engine.childName);
       engine.audio.speak(`안녕 ${voc}! 오늘 신나게 16비트 오락실 놀이를 해볼까?`, { priority: true });
