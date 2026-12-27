@@ -779,7 +779,7 @@
         this.lastVideoTime = -1;
         this.latestLandmarks = null;
         this.touchX = 0.5;
-        this.touchY = 0.68;
+        this.touchY = 0.78;
       }
 
       async initCamera() {
@@ -857,33 +857,30 @@
         return this.latestLandmarks;
       }
 
-      // 좌우 반전(거울 모드) + cover 크롭 보정 기준 몸통/손 좌표 반환 (화면 0~1 정규화)
+      // 좌우 반전(거울 모드) + 방식 1 하단 거울 무대 변환 기준 몸통/손 좌표 반환 (화면 0~1 정규화)
       getTrackedBody(canvasW = window.innerWidth, canvasH = window.innerHeight) {
         if (this.touchMode) {
+          const layout = PixelArt.getStageLayout(canvasW, canvasH);
+          const clampedY = Math.max(layout.stageY + layout.stageH * 0.25, Math.min(layout.floorY - layout.stageH * 0.18, this.touchY * canvasH));
+          const normY = clampedY / (canvasH || 1);
           return {
             detected: true,
             centerX: this.touchX,
-            headY: this.touchY - 0.14,
-            bodyY: this.touchY,
-            shoulderWidth: 0.16,
-            leftHand: { x: this.touchX - 0.09, y: this.touchY - 0.04 },
-            rightHand: { x: this.touchX + 0.09, y: this.touchY - 0.04 },
-            coverageRatio: 0.62
+            headY: normY - 0.14,
+            bodyY: normY,
+            shoulderWidth: 0.11,
+            leftHand: { x: this.touchX - 0.06, y: normY - 0.03 },
+            rightHand: { x: this.touchX + 0.06, y: normY - 0.03 },
+            coverageRatio: 0.52
           };
         }
 
         const lm = this.latestLandmarks;
         if (!lm) return { detected: false };
 
-        const vw = this.video.videoWidth || 1280;
-        const vh = this.video.videoHeight || 720;
         const w = canvasW || 1;
         const h = canvasH || 1;
-        const scale = Math.max(w / vw, h / vh);
-        const dw = vw * scale;
-        const dh = vh * scale;
-        const dx = (w - dw) / 2;
-        const dy = (h - dh) / 2;
+        const { dx, dy, dw, dh } = PixelArt.getCameraTransform(this.video, w, h);
 
         const nose = lm[0];
         const lShoulder = lm[11];
@@ -895,7 +892,7 @@
         const lWrist = lm[15];
         const rWrist = lm[16];
 
-        // 거울 반전(1 - x) + drawMirroredVideo cover 크롭 오프셋 일치
+        // 거울 반전(1 - x) + 방식 1 하단 거울 무대 오프셋 100% 일치
         const mx = (pt) => (dx + (1 - pt.x) * dw) / w;
         const my = (pt) => (dy + pt.y * dh) / h;
         const centerX = (mx(lShoulder) + mx(rShoulder)) / 2;
@@ -939,61 +936,132 @@
      * 3. PixelArtRenderer: 16비트 픽셀 스프라이트 캔버스 렌더러
      * ----------------------------------------------------------- */
     const PixelArt = {
-      drawMirroredVideo(ctx, video, w, h) {
-        const vw = video.videoWidth || 1280;
-        const vh = video.videoHeight || 720;
-        const scale = Math.max(w / vw, h / vh);
-        const dw = vw * scale;
-        const dh = vh * scale;
-        const dx = (w - dw) / 2;
-        const dy = (h - dh) / 2;
-
-        ctx.save();
-        ctx.scale(-1, 1);
-        ctx.drawImage(video, -(dx + dw), dy, dw, dh);
-        ctx.restore();
+      // 방식 1: TV 16:9 가로 기준 상단 ~53% 16비트 하늘 + 하단 ~42% 거울 무대(사람 1/3) + 5% 바닥
+      getStageLayout(w, h) {
+        const floorH = Math.max(26, Math.min(48, Math.round(h * 0.055)));
+        const floorY = h - floorH;
+        const isLandscape = w > h;
+        const stageW = isLandscape ? Math.round(w * 0.84) : w;
+        const stageH = Math.round(h * (isLandscape ? 0.42 : 0.44));
+        const stageX = Math.round((w - stageW) / 2);
+        const stageY = floorY - stageH;
+        return { floorH, floorY, stageX, stageY, stageW, stageH, isLandscape };
       },
 
-      drawRetroSky(ctx, w, h) {
-        const grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, '#5cb8ff');
-        grad.addColorStop(0.8, '#b9ecff');
+      getCameraTransform(video, w, h) {
+        const layout = this.getStageLayout(w, h);
+        const vw = (video && video.videoWidth) || 1280;
+        const vh = (video && video.videoHeight) || 720;
+        // 하단 정렬 + 위쪽 천장만 자연스럽게 크롭해 거울 무대 폭을 넓게 확보
+        const scale = Math.max(layout.stageW / vw, layout.stageH / vh);
+        const dw = vw * scale;
+        const dh = vh * scale;
+        const dx = layout.stageX + (layout.stageW - dw) / 2;
+        const dy = layout.floorY - dh;
+        return { ...layout, dx, dy, dw, dh };
+      },
+
+      drawMirroredVideo(ctx, video, w, h, elapsed = 0) {
+        const tf = this.getCameraTransform(video, w, h);
+
+        // 1. 상단 2/3 및 전체 배경: 16비트 레트로 하늘 + 픽셀 구름 + 먼 동산
+        this.drawRetroSky(ctx, w, h, tf.stageY, elapsed);
+
+        // 2. 하단 1/3 거울 카메라 무대 (좌우 반전 + 하단 정렬 클리핑)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tf.stageX, tf.stageY, tf.stageW, tf.stageH);
+        ctx.clip();
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, -(tf.dx + tf.dw), tf.dy, tf.dw, tf.dh);
+        ctx.restore();
+
+        // 3. 상단 경계 하늘 ↔ 거울 무대 부드러운 페이드
+        const topFade = ctx.createLinearGradient(0, tf.stageY - 4, 0, tf.stageY + 34);
+        topFade.addColorStop(0, 'rgba(220, 252, 231, 0.98)');
+        topFade.addColorStop(1, 'rgba(220, 252, 231, 0)');
+        ctx.fillStyle = topFade;
+        ctx.fillRect(tf.stageX, tf.stageY - 4, tf.stageW, 38);
+
+        // 4. 가로 모드 좌우 경계 부드러운 페이드
+        if (tf.stageX > 0) {
+          const leftFade = ctx.createLinearGradient(tf.stageX, 0, tf.stageX + 28, 0);
+          leftFade.addColorStop(0, 'rgba(220, 252, 231, 0.95)');
+          leftFade.addColorStop(1, 'rgba(220, 252, 231, 0)');
+          ctx.fillStyle = leftFade;
+          ctx.fillRect(tf.stageX, tf.stageY, 28, tf.stageH);
+
+          const rightFade = ctx.createLinearGradient(tf.stageX + tf.stageW - 28, 0, tf.stageX + tf.stageW, 0);
+          rightFade.addColorStop(0, 'rgba(220, 252, 231, 0)');
+          rightFade.addColorStop(1, 'rgba(220, 252, 231, 0.95)');
+          ctx.fillStyle = rightFade;
+          ctx.fillRect(tf.stageX + tf.stageW - 28, tf.stageY, 28, tf.stageH);
+        }
+      },
+
+      drawRetroSky(ctx, w, h, horizonY = null, elapsed = 0) {
+        const layout = this.getStageLayout(w, h);
+        const skyEnd = horizonY !== null ? horizonY + 18 : layout.floorY;
+        const grad = ctx.createLinearGradient(0, 0, 0, layout.floorY);
+        grad.addColorStop(0, '#4daeff');
+        grad.addColorStop(0.55, '#b2e9ff');
         grad.addColorStop(1, '#dcfce7');
         ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        ctx.fillRect(0, 0, w, layout.floorY);
 
-        // 둥근 마리오 동산
+        // 둥실둥실 16비트 픽셀 구름
+        const drawCloud = (cx, cy, sc) => {
+          ctx.save();
+          ctx.translate(cx + Math.sin(elapsed * 0.7 + cy * 0.02) * 12, cy);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-38 * sc, -15 * sc, 76 * sc, 30 * sc, 15 * sc);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(-10 * sc, -3 * sc, 4 * sc, 6 * sc);
+          ctx.fillRect(6 * sc, -3 * sc, 4 * sc, 6 * sc);
+          ctx.restore();
+        };
+        drawCloud(w * 0.16, skyEnd * 0.34, 1.0);
+        drawCloud(w * 0.80, skyEnd * 0.28, 1.15);
+        drawCloud(w * 0.48, skyEnd * 0.50, 0.85);
+
+        // 둥근 마리오 동산 (거울 무대 경계 위/양옆에 배치)
+        const hillBase = horizonY !== null ? horizonY + 8 : layout.floorY;
         ctx.fillStyle = '#4ade80';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(w * 0.2, h - 42, 95, Math.PI, 0);
+        ctx.arc(w * 0.12, hillBase, Math.min(95, h * 0.14), Math.PI, 0);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = '#fcd34d';
         ctx.beginPath();
-        ctx.arc(w * 0.82, h - 42, 110, Math.PI, 0);
+        ctx.arc(w * 0.88, hillBase, Math.min(110, h * 0.16), Math.PI, 0);
         ctx.fill();
         ctx.stroke();
       },
 
       drawFloor(ctx, w, h) {
-        const floorH = Math.max(36, Math.min(52, h * 0.08));
-        const y = h - floorH;
+        const { floorH, floorY } = this.getStageLayout(w, h);
+        const y = floorY;
         // 벽돌
         ctx.fillStyle = '#c87438';
         ctx.fillRect(0, y, w, floorH);
         ctx.fillStyle = '#a85c27';
         for (let bx = 0; bx < w; bx += 36) {
-          ctx.fillRect(bx, y + 14, 4, floorH - 14);
+          ctx.fillRect(bx, y + 12, 4, floorH - 12);
         }
         // 잔디 상단
         ctx.fillStyle = '#47c93e';
-        ctx.fillRect(0, y, w, 14);
+        ctx.fillRect(0, y, w, 12);
         ctx.fillStyle = '#36a62e';
         for (let gx = 0; gx < w; gx += 24) {
-          ctx.fillRect(gx, y + 10, 12, 4);
+          ctx.fillRect(gx, y + 8, 12, 4);
         }
         // 검은 테두리선
         ctx.fillStyle = '#1e293b';
@@ -1120,11 +1188,13 @@
         ctx.restore();
       },
 
-      drawTouchAvatar(ctx, x, y, blink) {
+      drawTouchAvatar(ctx, x, y, blink, h = 720) {
         if (blink) return;
+        const sc = Math.max(0.75, Math.min(1.65, (h * 0.30) / 100));
         ctx.save();
         ctx.translate(x, y);
-        // 귀여운 픽셀 모자 쓴 캐릭터
+        ctx.scale(sc, sc);
+        // 귀여운 픽셀 모자 쓴 캐릭터 (화면 높이의 ~30% 비율 유지)
         ctx.fillStyle = '#ef4444';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 3;
@@ -1229,13 +1299,16 @@
             engine.audio.speak(`${getVocative(engine.childName)}, 스테이지 ${stage}! 잘하고 있어!`);
           }
 
-          // 돌 예고 생성
+          const layout = PixelArt.getStageLayout(w, h);
+          const warnY = Math.max(66, Math.round(h * 0.115));
+
+          // 돌 예고 생성 (거울 무대 가로 범위 안쪽으로 스폰)
           spawnTimer -= dt;
-          const interval = Math.max(1.25, 2.35 - (stage - 1) * 0.22);
+          const interval = Math.max(1.3, 2.4 - (stage - 1) * 0.22);
           if (spawnTimer <= 0) {
             spawnTimer = interval;
-            const margin = Math.max(60, w * 0.1);
-            const x = margin + Math.random() * (w - margin * 2);
+            const pad = Math.max(44, layout.stageW * 0.06);
+            const x = layout.stageX + pad + Math.random() * Math.max(40, layout.stageW - pad * 2);
             warnings.push({ x, timer: 1.5, blink: 0 });
             engine.audio.playSfx('warning');
 
@@ -1248,19 +1321,19 @@
             }
           }
 
-          // 예고 → 돌 낙하 전환
+          // 예고 → 돌 낙하 전환 (TV 16:9 기준 상단 11.5%에서 약 3.3초간 길게 낙하)
           for (let i = warnings.length - 1; i >= 0; i--) {
             const wn = warnings[i];
             wn.timer -= dt;
             wn.blink += dt;
             if (wn.timer <= 0) {
               warnings.splice(i, 1);
-              const speed = (165 + (stage - 1) * 28) * (h / 720);
+              const speed = (0.24 + (stage - 1) * 0.032) * h;
               rocks.push({
                 x: wn.x,
-                y: 80,
+                y: warnY,
                 vy: speed,
-                r: Math.max(26, Math.min(40, w * 0.04)),
+                r: Math.max(20, Math.min(44, Math.round(h * 0.045))),
                 cheeky: Math.random() > 0.5
               });
             }
@@ -1270,25 +1343,26 @@
           starTimer -= dt;
           if (starTimer <= 0) {
             starTimer = 6.5 + Math.random() * 3;
+            const pad = Math.max(48, layout.stageW * 0.08);
             stars.push({
-              x: w * 0.15 + Math.random() * (w * 0.7),
-              y: 75,
-              vy: 120 * (h / 720),
-              r: 28,
+              x: layout.stageX + pad + Math.random() * Math.max(40, layout.stageW - pad * 2),
+              y: warnY,
+              vy: 0.18 * h,
+              r: Math.max(18, Math.min(34, Math.round(h * 0.038))),
               pulse: 0
             });
           }
 
           // 아이 위치 (캘리브레이션 기반 판정)
           const body = engine.camera.getTrackedBody(w, h);
-          const calibW = engine.calibration.shoulderWidth || 0.18;
+          const calibW = engine.calibration.shoulderWidth || 0.12;
           const playerX = body.detected ? body.centerX * w : w * 0.5;
-          const playerY = body.detected ? body.bodyY * h : h * 0.68;
-          // 3~4세용 관대한 히트박스
-          const hitRadius = Math.max(26, Math.min(62, calibW * w * 0.34));
+          const playerY = body.detected ? body.bodyY * h : layout.stageY + layout.stageH * 0.55;
+          // 3~4세용 관대한 히트박스 (세로 비율 기준)
+          const hitRadius = Math.max(22, Math.min(54, Math.min(calibW * w * 0.34, h * 0.065)));
 
           // 돌 이동 및 충돌
-          const floorY = h - 44;
+          const floorY = layout.floorY;
           for (let i = rocks.length - 1; i >= 0; i--) {
             const rk = rocks[i];
             rk.y += rk.vy * dt;
@@ -1385,11 +1459,14 @@
         },
 
         render(ctx, w, h) {
-          // 1. 배경 (거울 카메라 또는 16비트 하늘)
+          const layout = PixelArt.getStageLayout(w, h);
+          const warnY = Math.max(66, Math.round(h * 0.115));
+
+          // 1. 배경 (방식 1: 상단 2/3 16비트 하늘 + 하단 1/3 거울 카메라 무대)
           if (engine.camera.cameraActive && !engine.camera.touchMode && engine.camera.video.readyState >= 2) {
-            PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h);
+            PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h, elapsed);
           } else {
-            PixelArt.drawRetroSky(ctx, w, h);
+            PixelArt.drawRetroSky(ctx, w, h, layout.stageY, elapsed);
           }
 
           // 2. 바닥
@@ -1402,7 +1479,7 @@
             const px = body.centerX * w;
             const py = body.bodyY * h;
             if (engine.camera.touchMode) {
-              PixelArt.drawTouchAvatar(ctx, px, py, blinkHide);
+              PixelArt.drawTouchAvatar(ctx, px, py, blinkHide, h);
             } else if (!blinkHide) {
               // 몸 중심과 양손 반짝이 표시
               ctx.save();
@@ -1410,21 +1487,21 @@
               ctx.lineWidth = 4;
               ctx.setLineDash([8, 6]);
               ctx.beginPath();
-              ctx.arc(px, py, 34, 0, Math.PI * 2);
+              ctx.arc(px, py, Math.max(22, Math.min(36, h * 0.045)), 0, Math.PI * 2);
               ctx.stroke();
               ctx.restore();
 
               [body.leftHand, body.rightHand].forEach(hand => {
                 if (!hand) return;
                 ctx.fillStyle = 'rgba(255, 217, 59, 0.75)';
-                ctx.fillRect(hand.x * w - 8, hand.y * h - 8, 16, 16);
+                ctx.fillRect(hand.x * w - 7, hand.y * h - 7, 14, 14);
               });
             }
           }
 
           // 4. 예고 [ ! ]
           warnings.forEach(wn => {
-            PixelArt.drawWarning(ctx, wn.x, 92, Math.floor(wn.blink * 8) % 2 === 0);
+            PixelArt.drawWarning(ctx, wn.x, warnY, Math.floor(wn.blink * 8) % 2 === 0);
           });
 
           // 5. 돌 & 별
@@ -1701,12 +1778,14 @@
 
       if (engine.mode === 'calibration') {
         engine.camera.detect(timestamp);
+        const layout = PixelArt.getStageLayout(w, h);
 
         if (engine.camera.cameraActive && !engine.camera.touchMode && engine.camera.video.readyState >= 2) {
-          PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h);
+          PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h, timestamp / 1000);
         } else {
-          PixelArt.drawRetroSky(ctx, w, h);
+          PixelArt.drawRetroSky(ctx, w, h, layout.stageY, timestamp / 1000);
         }
+        PixelArt.drawFloor(ctx, w, h);
 
         // 중앙 점선 실루엣 가이드 프레임
         const body = engine.camera.getTrackedBody(w, h);
@@ -1767,14 +1846,14 @@
           }
         }
 
-        // 가이드 박스 그리기
+        // 가이드 박스 그리기 (방식 1 하단 거울 무대 중앙 기준)
         ctx.save();
         ctx.strokeStyle = guideColor;
-        ctx.lineWidth = 6;
-        ctx.setLineDash([14, 10]);
-        const gw = Math.min(w * 0.52, 340);
-        const gh = h * 0.68;
-        ctx.strokeRect((w - gw) / 2, (h - gh) / 2, gw, gh);
+        ctx.lineWidth = 5;
+        ctx.setLineDash([12, 8]);
+        const gw = Math.min(layout.stageW * 0.42, 260);
+        const gh = layout.stageH * 0.86;
+        ctx.strokeRect((w - gw) / 2, layout.floorY - gh - 6, gw, gh);
         ctx.restore();
       } else if (engine.mode === 'playing' && engine.activeGame) {
         engine.camera.detect(timestamp);
