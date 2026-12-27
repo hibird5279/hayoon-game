@@ -140,22 +140,62 @@
       }
     }
 
-    function speakTest({ voice, rate, pitch, label }) {
+    let activeUtter = null;
+    let startGuard = null;
+    let speakId = 0;
+
+    function speakTest({ voice, rate, pitch, label, fallback = false }) {
       if (!('speechSynthesis' in window)) {
         nowPlaying.textContent = '이 브라우저는 음성 합성을 지원하지 않습니다.';
         return;
       }
       if (koVoices.length === 0) loadVoices();
 
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(sampleText.value);
-      utter.lang = 'ko-KR';
-      utter.rate = rate;
-      utter.pitch = pitch;
-      if (voice) utter.voice = voice;
+      const synth = window.speechSynthesis;
+      const myId = ++speakId;
+      if (startGuard) clearTimeout(startGuard);
 
-      nowPlaying.textContent = `[${label}] 재생 중 → ${voice ? voice.name : '브라우저 기본'} (속도 ${rate}, 톤 ${pitch})`;
-      window.speechSynthesis.speak(utter);
+      const doSpeak = (useSystem = false) => {
+        if (myId !== speakId) return;
+        const utter = new SpeechSynthesisUtterance(sampleText.value);
+        utter.lang = 'ko-KR';
+        utter.rate = rate;
+        utter.pitch = pitch;
+        if (!useSystem && voice) utter.voice = voice;
+
+        let started = false;
+        utter.onstart = () => {
+          started = true;
+          if (startGuard) clearTimeout(startGuard);
+        };
+        utter.onerror = () => {
+          if (!useSystem && voice && myId === speakId) {
+            doSpeak(true);
+          }
+        };
+
+        activeUtter = utter;
+        if (synth.paused) synth.resume();
+        synth.speak(utter);
+
+        nowPlaying.textContent = `[${label}] 재생 중 → ${(!useSystem && voice) ? voice.name : 'iOS/시스템 기본 한국어'} (속도 ${rate}, 톤 ${pitch})`;
+
+        if (!useSystem && voice) {
+          startGuard = setTimeout(() => {
+            if (!started && myId === speakId) {
+              synth.cancel();
+              setTimeout(() => doSpeak(true), 60);
+            }
+          }, 1100);
+        }
+      };
+
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        setTimeout(() => doSpeak(fallback), 60);
+      } else {
+        doSpeak(fallback);
+      }
     }
 
     document.getElementById('btnOriginal').addEventListener('click', () => {
