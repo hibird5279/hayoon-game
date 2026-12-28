@@ -231,6 +231,19 @@
             </select>
           </div>
 
+          <div class="flex items-center gap-2">
+            <label for="speechRateSelect" class="text-base sm:text-lg text-slate-800">⚡ 말 속도</label>
+            <select
+              id="speechRateSelect"
+              class="px-2.5 py-1.5 bg-amber-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
+            >
+              <option value="0.95">천천히 (0.95x)</option>
+              <option value="1.15" selected>보통 (1.15x)</option>
+              <option value="1.30">빠르게 (1.30x)</option>
+              <option value="1.45">신나게 (1.45x)</option>
+            </select>
+          </div>
+
           <button
             id="testVoiceBtn"
             type="button"
@@ -563,6 +576,7 @@
         this.ttsUnlocked = false;
         this.currentUtterId = 0;
         this.selectedVoiceName = 'ai_mp3';
+        this.speechRate = 1.15;
         this._activeUtterance = null;
         this.onSpeechCallback = null;
         // AI 성우 사전 생성 MP3 플레이어 (iOS Safari 호환 단일 Audio 재사용)
@@ -829,7 +843,17 @@
             this.voiceAudio.pause();
             this.voiceAudio.onended = restoreAudio;
             this.voiceAudio.onerror = fallbackToTts;
+            this.voiceAudio.onplay = () => {
+              try {
+                this.voiceAudio.preservesPitch = true;
+                this.voiceAudio.webkitPreservesPitch = true;
+                this.voiceAudio.playbackRate = this.speechRate;
+              } catch (e) {}
+            };
             this.voiceAudio.src = `./audio/${audioKey}.mp3`;
+            this.voiceAudio.preservesPitch = true;
+            this.voiceAudio.webkitPreservesPitch = true;
+            this.voiceAudio.playbackRate = this.speechRate;
             this.isAudioPlaying = true;
             const playPromise = this.voiceAudio.play();
             if (playPromise && typeof playPromise.catch === 'function') {
@@ -875,7 +899,7 @@
             if (myId !== this.currentUtterId) return;
             const utter = new SpeechSynthesisUtterance(text);
             utter.lang = 'ko-KR';
-            utter.rate = 0.94;
+            utter.rate = Math.min(1.5, Math.max(0.75, 0.94 * this.speechRate));
             utter.pitch = 1.02;
 
             const chosenVoice = useSystemFallback ? null : this._pickVoice();
@@ -2856,6 +2880,12 @@
     voiceSelect.addEventListener('change', () => {
       engine.audio.selectedVoiceName = voiceSelect.value;
     });
+
+    const speechRateSelect = document.getElementById('speechRateSelect');
+    speechRateSelect.addEventListener('change', () => {
+      engine.audio.speechRate = parseFloat(speechRateSelect.value) || 1.15;
+    });
+    engine.audio.speechRate = parseFloat(speechRateSelect.value) || 1.15;
     populateVoiceSelect();
     if ('speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
