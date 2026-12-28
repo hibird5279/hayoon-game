@@ -1778,7 +1778,7 @@
     };
 
     /* -----------------------------------------------------------
-     * 4. 미니게임 1: 떨어지는 돌 피하기 (Dodge the Rocks)
+     * 4. 미니게임 1: 떨어지는 돌 피하기 (중앙 안전 무대 + 아이템 + 별똥별 피버 + 만세 보너스 + 4종 테마)
      * ----------------------------------------------------------- */
     function createDodgeRocksGame(engine) {
       let stage = 1;
@@ -1788,16 +1788,44 @@
       let maxCombo = 0;
       let dodgedCount = 0;
       let invulnTimer = 0;
+      let hasShield = false;
+      let umbrellaTimer = 0;
+      let feverTimer = 0;
+      let feverStarTimer = 0;
+      let themeBannerText = '';
+      let themeBannerTimer = 0;
       let puppyMood = 'idle';
       let puppyTimer = 0;
       let spawnTimer = 0.8;
       let starTimer = 4.5;
+      let itemTimer = 9.0;
+      let giftTimer = 11.0;
       let warnings = [];
       let rocks = [];
       let stars = [];
+      let items = []; // { type: 'shield'|'umbrella', x, y, vy, r, pulse }
+      let gifts = []; // { x, y, targetY, life, r, pulse } (양손 만세 보너스!)
+      let snowflakes = [];
       let particles = [];
       let floatTexts = [];
       let elapsed = 0;
+
+      const DODGE_THEMES = [
+        { id: 'meadow', name: '☀️ 맑은 초원', skyTop: '#38bdf8', skyMid: '#7dd3fc', skyBot: '#dcfce7', hill: '#4ade80' },
+        { id: 'volcano', name: '🌋 노을 계곡', skyTop: '#7c2d12', skyMid: '#ea580c', skyBot: '#fde047', hill: '#9a3412' },
+        { id: 'winter', name: '❄️ 눈 오는 겨울 산', skyTop: '#1e3a8a', skyMid: '#60a5fa', skyBot: '#e0f2fe', hill: '#cbd5e1' },
+        { id: 'space', name: '🚀 우주 운석 스테이지', skyTop: '#020617', skyMid: '#1e1b4b', skyBot: '#312e81', hill: '#475569' }
+      ];
+
+      const getTheme = () => DODGE_THEMES[Math.min(DODGE_THEMES.length - 1, stage - 1)];
+
+      // #1 중앙 안전 활동 무대(Play Zone) 계산 — TV 16:9에서는 중앙 58%로 좁혀 안전 & 몰입감 확보!
+      const getPlayZone = (w, h) => {
+        const isWide = w > h * 1.12;
+        const zoneW = isWide ? Math.min(w * 0.58, 760) : Math.min(w * 0.86, 460);
+        const left = Math.round((w - zoneW) * 0.5);
+        return { left, right: left + zoneW, width: zoneW, isWide };
+      };
 
       const updateHud = () => {
         engine.ui.setHud({ stage, score, hearts });
@@ -1818,6 +1846,122 @@
         }
       };
 
+      const catchGift = (g) => {
+        score += 150;
+        puppyMood = 'cheer';
+        puppyTimer = 1.6;
+        updateHud();
+        spawnParticles(g.x, g.y, '#facc15', 22);
+        spawnParticles(g.x, g.y, '#f472b6', 12);
+        floatTexts.push({ x: g.x, y: g.y - 12, text: '🙌 만세! +150 🎁', color: '#fde047', life: 1.3 });
+        engine.audio.playSfx('pop');
+        engine.audio.playSfx('star');
+      };
+
+      // 스테이지별 배경 렌더링 (#6)
+      const drawThemedBackground = (ctx, w, h, theme) => {
+        const floorY = PixelArt.getStageLayout(w, h).floorY;
+        const grad = ctx.createLinearGradient(0, 0, 0, floorY);
+        grad.addColorStop(0, theme.skyTop);
+        grad.addColorStop(0.58, theme.skyMid);
+        grad.addColorStop(1, theme.skyBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, floorY + 2);
+
+        if (theme.id === 'space') {
+          for (let i = 0; i < 36; i++) {
+            const sx = (i * 157) % w;
+            const sy = (i * 73) % Math.max(80, floorY - 60) + 18;
+            const tw = 0.35 + 0.65 * Math.abs(Math.sin(elapsed * 3 + i));
+            ctx.fillStyle = `rgba(254, 249, 195, ${tw})`;
+            ctx.fillRect(sx, sy, 4, 4);
+          }
+          // 토성 행성
+          ctx.save();
+          ctx.translate(w * 0.82, h * 0.22);
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 44, 10, -0.25, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          // 구름
+          ctx.fillStyle = theme.id === 'volcano' ? 'rgba(254, 215, 170, 0.7)' : 'rgba(255, 255, 255, 0.85)';
+          for (let i = 0; i < 4; i++) {
+            const cx = ((i * 310 + elapsed * 14) % (w + 180)) - 90;
+            const cy = 58 + (i % 2) * 38;
+            ctx.fillRect(cx, cy, 72, 16);
+            ctx.fillRect(cx + 14, cy - 12, 42, 14);
+          }
+          // 산/언덕 실루엣
+          ctx.fillStyle = theme.hill;
+          ctx.beginPath();
+          ctx.moveTo(0, floorY);
+          for (let x = 0; x <= w + 60; x += 60) {
+            const hy = floorY - 38 - Math.sin(x * 0.012 + stage) * 26;
+            ctx.lineTo(x, hy);
+          }
+          ctx.lineTo(w, floorY);
+          ctx.closePath();
+          ctx.fill();
+
+          if (theme.id === 'winter') {
+            // 흩날리는 픽셀 눈송이
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            snowflakes.forEach((sf) => {
+              ctx.fillRect(sf.x, sf.y, sf.s, sf.s);
+            });
+          }
+        }
+      };
+
+      // 다양한 돌 렌더링 (#3: 일반/거대바위/꼬마운석/통통공)
+      const drawSpecialRock = (ctx, rk) => {
+        if (rk.kind === 'meteor') {
+          ctx.save();
+          ctx.translate(rk.x, rk.y);
+          // 꼬리 불꽃
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.moveTo(-rk.r * 0.8, -rk.r * 0.2);
+          ctx.lineTo(rk.r * 0.8, -rk.r * 0.2);
+          ctx.lineTo(0, -rk.r * 2.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.moveTo(-rk.r * 0.45, -rk.r * 0.2);
+          ctx.lineTo(rk.r * 0.45, -rk.r * 0.2);
+          ctx.lineTo(0, -rk.r * 1.6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          PixelArt.drawRock(ctx, rk.x, rk.y, rk.r, true);
+        } else if (rk.kind === 'bouncer') {
+          ctx.save();
+          ctx.translate(rk.x, rk.y);
+          ctx.fillStyle = '#ec4899';
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, rk.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(-rk.r * 0.65, -4, rk.r * 1.3, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-rk.r * 0.4, -rk.r * 0.5, 8, 6);
+          ctx.restore();
+        } else {
+          PixelArt.drawRock(ctx, rk.x, rk.y, rk.r, rk.cheeky);
+        }
+      };
+
       return {
         start() {
           stage = 1;
@@ -1827,14 +1971,30 @@
           maxCombo = 0;
           dodgedCount = 0;
           invulnTimer = 0;
+          hasShield = false;
+          umbrellaTimer = 0;
+          feverTimer = 0;
+          feverStarTimer = 0;
+          themeBannerText = DODGE_THEMES[0].name;
+          themeBannerTimer = 2.2;
           warnings = [];
           rocks = [];
           stars = [];
+          items = [];
+          gifts = [];
+          snowflakes = Array.from({ length: 28 }, () => ({
+            x: Math.random() * 1400,
+            y: Math.random() * 800,
+            vy: 38 + Math.random() * 44,
+            s: 4 + Math.floor(Math.random() * 3)
+          }));
           particles = [];
           floatTexts = [];
           elapsed = 0;
-          spawnTimer = 0.7;
+          spawnTimer = 0.8;
           starTimer = 4.0;
+          itemTimer = 8.5;
+          giftTimer = 10.5;
           engine.audio.setTempoByStage(1);
           engine.audio.startBgm();
           updateHud();
@@ -1843,70 +2003,122 @@
           engine.audio.speak(`${voc}, 떨어지는 돌을 슝슝 피해봐! 시작!`, { priority: true, audioKey: 'dodge_start' });
         },
 
+        onPointerDown(px, py, w, h) {
+          // 터치 모드에서 황금 선물상자 직접 탭 지원
+          for (let i = gifts.length - 1; i >= 0; i--) {
+            const g = gifts[i];
+            if (Math.hypot(g.x - px, g.y - py) <= g.r + 24) {
+              gifts.splice(i, 1);
+              catchGift(g);
+              return;
+            }
+          }
+        },
+
         update(dt, w, h) {
           elapsed += dt;
           if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+          if (umbrellaTimer > 0) umbrellaTimer = Math.max(0, umbrellaTimer - dt);
+          if (themeBannerTimer > 0) themeBannerTimer = Math.max(0, themeBannerTimer - dt);
           if (puppyTimer > 0) {
             puppyTimer -= dt;
             if (puppyTimer <= 0) puppyMood = 'idle';
           }
 
-          // 스테이지 자동 상승 (20초마다, 유아용 완만한 난이도)
+          // 겨울 눈송이 이동
+          snowflakes.forEach((sf) => {
+            sf.y += sf.vy * dt;
+            sf.x += Math.sin(elapsed * 2 + sf.y * 0.02) * 18 * dt;
+            if (sf.y > h) { sf.y = -8; sf.x = Math.random() * w; }
+          });
+
+          // 스테이지 자동 상승 (20초마다, 테마 변화 연동 #6)
           const newStage = Math.min(5, 1 + Math.floor(elapsed / 20));
           if (newStage !== stage) {
             stage = newStage;
             engine.audio.setTempoByStage(stage);
             updateHud();
-            engine.audio.speak(`${getVocative(engine.childName)}, 스테이지 ${stage}! 잘하고 있어!`);
+            const th = getTheme();
+            themeBannerText = `ST ${stage} · ${th.name}`;
+            themeBannerTimer = 2.6;
+            engine.audio.speak(`${getVocative(engine.childName)}, 스테이지 ${stage}! ${th.name}이야!`);
           }
 
           const layout = PixelArt.getStageLayout(w, h);
-          const warnY = Math.max(66, Math.round(h * 0.115));
+          const zone = getPlayZone(w, h);
+          const warnY = Math.max(70, Math.round(h * 0.125));
+          const floorY = layout.floorY;
 
-          // 돌 예고 생성 (거울 무대 가로 범위 안쪽으로 스폰)
-          spawnTimer -= dt;
-          const interval = Math.max(1.3, 2.4 - (stage - 1) * 0.22);
-          if (spawnTimer <= 0) {
-            spawnTimer = interval;
-            const pad = Math.max(44, layout.stageW * 0.06);
-            const x = layout.stageX + pad + Math.random() * Math.max(40, layout.stageW - pad * 2);
-            warnings.push({ x, timer: 1.5, blink: 0 });
-            engine.audio.playSfx('warning');
+          // #4 별똥별 샤워 피버 타임 처리
+          if (feverTimer > 0) {
+            feverTimer = Math.max(0, feverTimer - dt);
+            feverStarTimer -= dt;
+            if (feverStarTimer <= 0) {
+              feverStarTimer = 0.36;
+              const pad = Math.max(36, zone.width * 0.08);
+              stars.push({
+                x: zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2),
+                y: warnY,
+                vy: 0.24 * h,
+                r: Math.max(20, Math.min(34, Math.round(h * 0.04))),
+                pulse: Math.random() * 6,
+                isFever: true
+              });
+            }
+          } else {
+            // 돌 예고 생성 (중앙 안전 무대 안에서만 스폰 #1)
+            spawnTimer -= dt;
+            const interval = Math.max(1.35, 2.4 - (stage - 1) * 0.2);
+            if (spawnTimer <= 0) {
+              spawnTimer = interval;
+              const pad = Math.max(38, zone.width * 0.08);
+              const x = zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2);
+              const rPick = Math.random();
+              const kind = rPick < 0.22 ? 'giant' : (rPick < 0.42 && stage >= 2 ? 'meteor' : (rPick < 0.58 && stage >= 2 ? 'bouncer' : 'normal'));
+              warnings.push({ x, kind, timer: 1.45, blink: 0 });
+              engine.audio.playSfx('warning');
 
-            // 방향 안내 TTS
-            const voc = getVocative(engine.childName);
-            if (x < w * 0.4) {
-              engine.audio.speak(`${voc}, 왼쪽 돌 조심! 오른쪽으로 슝!`, { audioKey: 'dodge_left' });
-            } else if (x > w * 0.6) {
-              engine.audio.speak(`${voc}, 오른쪽 돌 조심! 왼쪽으로 슝!`, { audioKey: 'dodge_right' });
+              const voc = getVocative(engine.childName);
+              if (x < zone.left + zone.width * 0.36) {
+                engine.audio.speak(`${voc}, 왼쪽 돌 조심! 오른쪽으로 슝!`, { audioKey: 'dodge_left' });
+              } else if (x > zone.left + zone.width * 0.64) {
+                engine.audio.speak(`${voc}, 오른쪽 돌 조심! 왼쪽으로 슝!`, { audioKey: 'dodge_right' });
+              }
             }
           }
 
-          // 예고 → 돌 낙하 전환 (TV 16:9 기준 상단 11.5%에서 약 3.3초간 길게 낙하)
+          // 예고 → 돌 낙하 전환 (#3 종류별 크기·속도)
           for (let i = warnings.length - 1; i >= 0; i--) {
             const wn = warnings[i];
             wn.timer -= dt;
             wn.blink += dt;
             if (wn.timer <= 0) {
               warnings.splice(i, 1);
-              const speed = (0.24 + (stage - 1) * 0.032) * h;
+              const baseVy = (0.23 + (stage - 1) * 0.028) * h;
+              const baseR = Math.max(20, Math.min(42, Math.round(h * 0.044)));
+              const isGiant = wn.kind === 'giant';
+              const isMeteor = wn.kind === 'meteor';
+              const isBouncer = wn.kind === 'bouncer';
               rocks.push({
                 x: wn.x,
                 y: warnY,
-                vy: speed,
-                r: Math.max(20, Math.min(44, Math.round(h * 0.045))),
+                vx: isBouncer ? (Math.random() < 0.5 ? -55 : 55) : 0,
+                vy: isGiant ? baseVy * 0.72 : (isMeteor ? baseVy * 1.16 : baseVy),
+                r: isGiant ? Math.round(baseR * 1.35) : (isMeteor ? Math.round(baseR * 0.8) : baseR),
+                kind: wn.kind,
+                bouncesLeft: isBouncer ? 1 : 0,
                 cheeky: Math.random() > 0.5
               });
             }
           }
 
-          // 보너스 황금 별 생성
+          // 보너스 별 생성 (중앙 안전 무대 안)
           starTimer -= dt;
-          if (starTimer <= 0) {
-            starTimer = 6.5 + Math.random() * 3;
-            const pad = Math.max(48, layout.stageW * 0.08);
+          if (starTimer <= 0 && feverTimer <= 0) {
+            starTimer = 6.2 + Math.random() * 2.8;
+            const pad = Math.max(40, zone.width * 0.08);
             stars.push({
-              x: layout.stageX + pad + Math.random() * Math.max(40, layout.stageW - pad * 2),
+              x: zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2),
               y: warnY,
               vy: 0.18 * h,
               r: Math.max(18, Math.min(34, Math.round(h * 0.038))),
@@ -1914,7 +2126,37 @@
             });
           }
 
-          // 아이 위치 (캘리브레이션 기반 판정, 캐릭터 모드일 때 1/3 아바타 중심 일치)
+          // #3 특수 아이템 생성 (🛡️ 무지개 보호막 / ☂️ 튼튼 우산)
+          itemTimer -= dt;
+          if (itemTimer <= 0 && feverTimer <= 0) {
+            itemTimer = 10.5 + Math.random() * 4.5;
+            const pad = Math.max(44, zone.width * 0.1);
+            items.push({
+              type: Math.random() < 0.5 ? 'shield' : 'umbrella',
+              x: zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2),
+              y: warnY,
+              vy: 0.16 * h,
+              r: Math.max(22, Math.min(34, Math.round(h * 0.04))),
+              pulse: 0
+            });
+          }
+
+          // #5 양손 만세 보너스 선물상자 생성 (🎁)
+          giftTimer -= dt;
+          if (giftTimer <= 0 && feverTimer <= 0 && gifts.length === 0) {
+            giftTimer = 12.5 + Math.random() * 4.5;
+            const pad = Math.max(48, zone.width * 0.12);
+            gifts.push({
+              x: zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2),
+              y: warnY,
+              targetY: Math.max(warnY + 60, floorY - h * 0.30),
+              life: 6.0,
+              r: Math.max(26, Math.min(38, Math.round(h * 0.046))),
+              pulse: 0
+            });
+          }
+
+          // 아이 위치 (캘리브레이션 기반 판정)
           const body = engine.camera.getTrackedBody(w, h);
           const calibW = engine.calibration.shoulderWidth || 0.12;
           const isCharView = engine.displayMode === 'character' || engine.camera.touchMode;
@@ -1922,18 +2164,44 @@
           const playerY = isCharView
             ? layout.floorY - h * 0.16
             : (body.detected ? body.bodyY * h : layout.stageY + layout.stageH * 0.55);
-          // 3~4세용 관대한 히트박스 (세로 비율 기준)
+          const leftArmUp = Boolean(body.detected && body.leftHand && body.leftHand.y < body.bodyY - 0.04);
+          const rightArmUp = Boolean(body.detected && body.rightHand && body.rightHand.y < body.bodyY - 0.04);
           const hitRadius = Math.max(22, Math.min(54, Math.min(calibW * w * 0.34, h * 0.065)));
 
-          // 돌 이동 및 충돌
-          const floorY = layout.floorY;
+          // 돌 이동 및 충돌 (보호막/우산 방어 + 통통공 바운스 포함)
           for (let i = rocks.length - 1; i >= 0; i--) {
             const rk = rocks[i];
+            rk.x += (rk.vx || 0) * dt;
             rk.y += rk.vy * dt;
+            if (rk.kind === 'bouncer') {
+              rk.vy += 420 * dt;
+              if (rk.x < zone.left + rk.r || rk.x > zone.right - rk.r) rk.vx = -rk.vx;
+            }
 
             if (body.detected && invulnTimer <= 0) {
               const dist = Math.hypot(rk.x - playerX, rk.y - playerY);
               if (dist < rk.r + hitRadius) {
+                if (umbrellaTimer > 0) {
+                  // 우산 방어!
+                  rocks.splice(i, 1);
+                  score += 30;
+                  dodgedCount++;
+                  updateHud();
+                  spawnParticles(rk.x, rk.y, '#38bdf8', 14);
+                  floatTexts.push({ x: rk.x, y: rk.y - 10, text: '☂️ 팅! +30', color: '#7dd3fc', life: 1.0 });
+                  engine.audio.playSfx('boing');
+                  continue;
+                } else if (hasShield) {
+                  // 무지개 보호막 1회 방어!
+                  rocks.splice(i, 1);
+                  hasShield = false;
+                  invulnTimer = 1.2;
+                  spawnParticles(rk.x, rk.y, '#f472b6', 18);
+                  floatTexts.push({ x: rk.x, y: rk.y - 10, text: '🛡️ 보호막 방어!', color: '#f472b6', life: 1.1 });
+                  engine.audio.playSfx('pop');
+                  continue;
+                }
+
                 rocks.splice(i, 1);
                 hearts = Math.max(0, hearts - 1);
                 combo = 0;
@@ -1958,8 +2226,16 @@
               }
             }
 
-            // 바닥 도달 → 피하기 성공!
-            if (rk.y > floorY) {
+            // 바닥 도달
+            if (rk.y >= floorY - rk.r * 0.4) {
+              if (rk.bouncesLeft > 0) {
+                rk.bouncesLeft--;
+                rk.y = floorY - rk.r * 0.5;
+                rk.vy = -h * 0.34;
+                engine.audio.playSfx('boing');
+                spawnParticles(rk.x, floorY - 4, '#ec4899', 8);
+                continue;
+              }
               rocks.splice(i, 1);
               dodgedCount++;
               combo++;
@@ -1971,8 +2247,14 @@
               spawnParticles(rk.x, floorY - 6, '#cbd5e1', 8);
               engine.audio.playSfx('dodge');
 
-              if (combo > 0 && combo % 5 === 0) {
-                engine.audio.speak(`우와! ${getSubject(engine.childName)} ${combo}연속 성공! 최고야!`);
+              // #4 5연속 회피 시 별똥별 샤워 피버 타임 발동!
+              if (combo > 0 && combo % 5 === 0 && feverTimer <= 0) {
+                feverTimer = 5.5;
+                feverStarTimer = 0.1;
+                warnings = [];
+                engine.audio.playSfx('fever');
+                floatTexts.push({ x: w * 0.5, y: h * 0.32, text: '⭐ 별똥별 샤워 피버! ⭐', color: '#fde047', life: 1.8 });
+                engine.audio.speak(`우와! ${getSubject(engine.childName)} ${combo}연속 성공! 별똥별 샤워야!`);
               }
             }
           }
@@ -1988,7 +2270,7 @@
               if (body.leftHand) pts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h });
               if (body.rightHand) pts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h });
 
-              const caught = pts.some(p => Math.hypot(st.x - p.x, st.y - p.y) < st.r + 42);
+              const caught = pts.some(p => Math.hypot(st.x - p.x, st.y - p.y) < st.r + 44);
               if (caught) {
                 stars.splice(i, 1);
                 score += 50;
@@ -1998,11 +2280,63 @@
                 spawnParticles(st.x, st.y, '#ffd93b', 16);
                 floatTexts.push({ x: st.x, y: st.y, text: '+50 ★', color: '#ffd93b', life: 1.0 });
                 engine.audio.playSfx('star');
-                engine.audio.speak(`${getSubject(engine.childName)} 최고야! 별 잡았다!`, { audioKey: 'dodge_star' });
+                if (!st.isFever) {
+                  engine.audio.speak(`${getSubject(engine.childName)} 최고야! 별 잡았다!`, { audioKey: 'dodge_star' });
+                }
                 continue;
               }
             }
             if (st.y > floorY) stars.splice(i, 1);
+          }
+
+          // 특수 아이템(보호막/우산) 이동 & 획득
+          for (let i = items.length - 1; i >= 0; i--) {
+            const it = items[i];
+            it.y += it.vy * dt;
+            it.pulse += dt * 6;
+            if (body.detected) {
+              const pts = [{ x: playerX, y: playerY }];
+              if (body.leftHand) pts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h });
+              if (body.rightHand) pts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h });
+              if (pts.some(p => Math.hypot(it.x - p.x, it.y - p.y) < it.r + 42)) {
+                items.splice(i, 1);
+                if (it.type === 'shield') {
+                  hasShield = true;
+                  spawnParticles(it.x, it.y, '#f472b6', 18);
+                  floatTexts.push({ x: it.x, y: it.y, text: '🛡️ 보호막 ON!', color: '#f472b6', life: 1.2 });
+                } else {
+                  umbrellaTimer = 4.5;
+                  spawnParticles(it.x, it.y, '#38bdf8', 18);
+                  floatTexts.push({ x: it.x, y: it.y, text: '☂️ 우산 ON!', color: '#38bdf8', life: 1.2 });
+                }
+                engine.audio.playSfx('boost');
+                continue;
+              }
+            }
+            if (it.y > floorY) items.splice(i, 1);
+          }
+
+          // #5 양손 만세 보너스 선물상자 업데이트
+          for (let i = gifts.length - 1; i >= 0; i--) {
+            const g = gifts[i];
+            g.pulse += dt * 5;
+            if (g.y < g.targetY) {
+              g.y += 110 * dt;
+            } else {
+              g.life -= dt;
+            }
+            // 양손 만세 또는 손이 선물상자에 닿으면 획득!
+            const nearX = Math.abs(g.x - playerX) < Math.max(70, zone.width * 0.16);
+            const handTouch = body.detected && (
+              (body.leftHand && Math.hypot(g.x - body.leftHand.x * w, g.y - body.leftHand.y * h) < g.r + 46) ||
+              (body.rightHand && Math.hypot(g.x - body.rightHand.x * w, g.y - body.rightHand.y * h) < g.r + 46)
+            );
+            if ((nearX && leftArmUp && rightArmUp) || handTouch) {
+              gifts.splice(i, 1);
+              catchGift(g);
+              continue;
+            }
+            if (g.life <= 0) gifts.splice(i, 1);
           }
 
           // 파티클 & 떠오르는 텍스트
@@ -2024,20 +2358,53 @@
 
         render(ctx, w, h) {
           const layout = PixelArt.getStageLayout(w, h);
-          const warnY = Math.max(66, Math.round(h * 0.115));
+          const zone = getPlayZone(w, h);
+          const theme = getTheme();
+          const warnY = Math.max(70, Math.round(h * 0.125));
           const showCamera = engine.displayMode === 'camera' && engine.camera.cameraActive && !engine.camera.touchMode && engine.camera.video.readyState >= 2;
 
-          // 1. 배경 (카메라 모드: 하늘 2/3 + 거울 1/3 | 캐릭터 모드: 100% 16비트 하늘)
+          // 1. 스테이지별 배경 (#6)
           if (showCamera) {
             PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h, elapsed);
           } else {
-            PixelArt.drawRetroSky(ctx, w, h, null, elapsed);
+            drawThemedBackground(ctx, w, h, theme);
           }
 
-          // 2. 바닥
+          // 2. 바닥 & #1 중앙 안전 활동 무대(Play Zone) 가이드 매트
           PixelArt.drawFloor(ctx, w, h);
 
-          // 3. 캐릭터 아바타 또는 카메라 추적 포인트 표시
+          ctx.save();
+          // 양옆 바깥 영역 살짝 어둡게 처리해 TV에서 중앙 안전 무대 집중도 극대화
+          if (zone.isWide) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+            ctx.fillRect(0, 0, zone.left, layout.floorY);
+            ctx.fillRect(zone.right, 0, w - zone.right, layout.floorY);
+          }
+          // 안전 무대 좌우 점선 경계
+          ctx.strokeStyle = feverTimer > 0 ? '#fde047' : 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(zone.left, warnY - 12);
+          ctx.lineTo(zone.left, layout.floorY);
+          ctx.moveTo(zone.right, warnY - 12);
+          ctx.lineTo(zone.right, layout.floorY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // 바닥 안전 무대 4칸 컬러 매트
+          const matH = 12;
+          const tileW = zone.width / 4;
+          for (let t = 0; t < 4; t++) {
+            ctx.fillStyle = t % 2 === 0 ? '#fde047' : '#fb923c';
+            ctx.fillRect(zone.left + t * tileW, layout.floorY - 4, tileW, matH);
+          }
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(zone.left, layout.floorY - 4, zone.width, matH);
+          ctx.restore();
+
+          // 3. 캐릭터 아바타 + 보호막/우산 이펙트
           const body = engine.camera.getTrackedBody(w, h);
           const blinkHide = invulnTimer > 0 && Math.floor(invulnTimer * 12) % 2 === 0;
           if (body.detected) {
@@ -2062,7 +2429,6 @@
                 isMoving
               });
             } else if (!blinkHide) {
-              // 카메라 모드: 몸 중심과 양손 반짝이 표시
               ctx.save();
               ctx.strokeStyle = 'rgba(255, 217, 59, 0.85)';
               ctx.lineWidth = 4;
@@ -2078,6 +2444,44 @@
                 ctx.fillRect(hand.x * w - 7, hand.y * h - 7, 14, 14);
               });
             }
+
+            // 🛡️ 무지개 보호막 링
+            const charMidY = !showCamera ? layout.floorY - h * 0.16 : py;
+            if (hasShield) {
+              ctx.save();
+              const hue = (elapsed * 180) % 360;
+              ctx.strokeStyle = `hsl(${hue}, 92%, 65%)`;
+              ctx.fillStyle = `hsla(${hue}, 92%, 70%, 0.18)`;
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.arc(px, charMidY, Math.max(46, h * 0.12), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // ☂️ 머리 위 튼튼 우산
+            if (umbrellaTimer > 0) {
+              const uy = charMidY - Math.max(58, h * 0.16);
+              ctx.save();
+              ctx.translate(px, uy);
+              ctx.fillStyle = '#ef4444';
+              ctx.strokeStyle = '#1e293b';
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.arc(0, 0, 44, Math.PI, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(0, 0, 18, Math.PI, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = '#78350f';
+              ctx.fillRect(-3, 0, 6, 26);
+              ctx.restore();
+            }
           }
 
           // 4. 예고 [ ! ]
@@ -2085,17 +2489,82 @@
             PixelArt.drawWarning(ctx, wn.x, warnY, Math.floor(wn.blink * 8) % 2 === 0);
           });
 
-          // 5. 돌 & 별
-          rocks.forEach(rk => PixelArt.drawRock(ctx, rk.x, rk.y, rk.r, rk.cheeky));
+          // 5. 돌, 별, 특수 아이템, 만세 선물상자
+          rocks.forEach(rk => drawSpecialRock(ctx, rk));
           stars.forEach(st => PixelArt.drawStar(ctx, st.x, st.y, st.r, st.pulse));
 
-          // 6. 파티클 & 텍스트
+          items.forEach((it) => {
+            ctx.save();
+            ctx.translate(it.x, it.y);
+            ctx.scale(1 + Math.sin(it.pulse) * 0.08, 1 + Math.sin(it.pulse) * 0.08);
+            ctx.fillStyle = it.type === 'shield' ? 'rgba(244, 114, 182, 0.85)' : 'rgba(56, 189, 248, 0.85)';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, it.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.font = `${Math.round(it.r * 1.1)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(it.type === 'shield' ? '🛡️' : '☂️', 0, 2);
+            ctx.restore();
+          });
+
+          gifts.forEach((g) => {
+            ctx.save();
+            ctx.translate(g.x, g.y + Math.sin(g.pulse) * 5);
+            ctx.fillStyle = '#fde047';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3.5;
+            ctx.fillRect(-g.r * 0.85, -g.r * 0.75, g.r * 1.7, g.r * 1.5);
+            ctx.strokeRect(-g.r * 0.85, -g.r * 0.75, g.r * 1.7, g.r * 1.5);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-5, -g.r * 0.75, 10, g.r * 1.5);
+            ctx.fillRect(-g.r * 0.85, -5, g.r * 1.7, 10);
+            ctx.font = 'bold 14px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            ctx.strokeText('🙌 만세!', 0, -g.r - 8);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('🙌 만세!', 0, -g.r - 8);
+            ctx.restore();
+          });
+
+          // 6. 스테이지 테마 배너 & 피버 상태 배너
+          if (themeBannerTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, themeBannerTimer * 1.5);
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(themeBannerText, w * 0.5, warnY + 42);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(themeBannerText, w * 0.5, warnY + 42);
+            ctx.restore();
+          }
+
+          if (feverTimer > 0) {
+            ctx.save();
+            ctx.font = 'bold 22px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(`⭐ 별똥별 샤워! (${feverTimer.toFixed(1)}s) ⭐`, w * 0.5, warnY + 12);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(`⭐ 별똥별 샤워! (${feverTimer.toFixed(1)}s) ⭐`, w * 0.5, warnY + 12);
+            ctx.restore();
+          }
+
+          // 7. 파티클 & 텍스트
           particles.forEach(p => {
             ctx.fillStyle = p.color;
             ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
           });
           floatTexts.forEach(ft => {
-            ctx.font = 'bold 28px DungGeunMo, Jua, sans-serif';
+            ctx.font = 'bold 26px DungGeunMo, Jua, sans-serif';
             ctx.textAlign = 'center';
             ctx.strokeStyle = '#1e293b';
             ctx.lineWidth = 5;
@@ -2104,7 +2573,7 @@
             ctx.fillText(ft.text, ft.x, ft.y);
           });
 
-          // 7. 좌측 하단 응원 강아지 & 우측 하단 콤보
+          // 8. 좌측 하단 응원 강아지 & 우측 하단 콤보
           PixelArt.drawPuppy(ctx, 52, h - 54, puppyMood, elapsed);
 
           if (combo >= 2) {
