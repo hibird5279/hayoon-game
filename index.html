@@ -2569,11 +2569,16 @@
       let slashFlashes = [];
       let floatTexts = [];
 
-      // 칼날 궤적 (왼손, 오른손, 터치/마우스 포인터)
+      // 칼날 궤적 & 1모션 1과일 잠금 상태 (왼손, 오른손, 터치/마우스 독립 관리)
       const trails = {
         pointer: [],
         left: [],
         right: []
+      };
+      const handState = {
+        pointer: { cooldown: 0, slicedThisDrag: false },
+        left: { cooldown: 0, needsReset: false, lastX: null, lastY: null },
+        right: { cooldown: 0, needsReset: false, lastX: null, lastY: null }
       };
 
       const updateHud = () => {
@@ -2598,10 +2603,27 @@
           : (isGolden ? FRUIT_TYPES[5] : FRUIT_TYPES[Math.floor(Math.random() * 5)]);
         const baseR = Math.max(30, Math.min(54, Math.round(h * 0.068)));
         const r = Math.round(baseR * type.rMul);
-        const startX = w * 0.16 + Math.random() * (w * 0.68);
+
+        // 기존 과일과 좌우 간격이 최소 24% 이상 벌어지도록 분산 스폰 (1모션 1과일 시 겹침 방지)
+        let startX = w * 0.16 + Math.random() * (w * 0.68);
+        if (fruits.length > 0) {
+          let bestX = startX;
+          let bestMinDist = -1;
+          for (let attempt = 0; attempt < 6; attempt++) {
+            const candX = w * 0.14 + Math.random() * (w * 0.72);
+            const minDist = Math.min(...fruits.map(f => Math.abs(f.x - candX)));
+            if (minDist > bestMinDist) {
+              bestMinDist = minDist;
+              bestX = candX;
+            }
+            if (minDist >= w * 0.24) break;
+          }
+          startX = bestX;
+        }
+
         // 중앙을 향해 부드럽게 포물선 상승 (만 3~4세용 천천히 체공)
-        const targetCenter = w * (0.35 + Math.random() * 0.30);
-        const vx = (targetCenter - startX) * (0.32 + Math.random() * 0.18);
+        const targetCenter = w * (0.32 + Math.random() * 0.36);
+        const vx = (targetCenter - startX) * (0.28 + Math.random() * 0.16);
         const gravity = h * 0.38;
         const peakH = h * (0.56 + Math.random() * 0.20);
         const vy = -Math.sqrt(2 * gravity * peakH);
@@ -2622,7 +2644,7 @@
         fruits.splice(idx, 1);
         slicedCount++;
         combo++;
-        comboTimer = 1.6;
+        comboTimer = 2.5;
         if (combo > maxCombo) maxCombo = combo;
         const bonus = combo >= 3 ? 10 : 0;
         score += f.type.pts + bonus;
@@ -2713,23 +2735,32 @@
         });
       };
 
+      // 1모션 1과일: 선분과 닿은 가장 가까운 과일 딱 1개만 절단하고 true 반환
       const checkSegmentSlice = (x1, y1, x2, y2) => {
         const dx = x2 - x1;
         const dy = y2 - y1;
         const segLen = Math.hypot(dx, dy);
-        if (segLen < 2) return;
+        if (segLen < 2) return false;
         const angle = Math.atan2(dy, dx);
 
+        let bestIdx = -1;
+        let bestDist = Infinity;
         for (let i = fruits.length - 1; i >= 0; i--) {
           const f = fruits[i];
-          // 선분과 과일 중심 간 최단거리 계산
           const t = Math.max(0, Math.min(1, ((f.x - x1) * dx + (f.y - y1) * dy) / (segLen * segLen)));
           const cx = x1 + t * dx;
           const cy = y1 + t * dy;
-          if (Math.hypot(f.x - cx, f.y - cy) <= f.r + 20) {
-            sliceFruit(f, i, angle);
+          const dist = Math.hypot(f.x - cx, f.y - cy);
+          if (dist <= f.r + 20 && dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
           }
         }
+        if (bestIdx !== -1) {
+          sliceFruit(fruits[bestIdx], bestIdx, angle);
+          return true;
+        }
+        return false;
       };
 
       const drawFruitBody = (ctx, type, r, isHalf = false) => {
@@ -2936,6 +2967,9 @@
           trails.pointer = [];
           trails.left = [];
           trails.right = [];
+          handState.pointer = { cooldown: 0, slicedThisDrag: false };
+          handState.left = { cooldown: 0, needsReset: false, lastX: null, lastY: null };
+          handState.right = { cooldown: 0, needsReset: false, lastX: null, lastY: null };
           engine.audio.setTempoByStage(2);
           engine.audio.startBgm();
           updateHud();
@@ -2948,22 +2982,31 @@
         },
 
         onPointerDown(px, py) {
+          handState.pointer.slicedThisDrag = false;
           trails.pointer = [{ x: px, y: py, life: 0.22 }];
-          // 톡! 눌러도 바로 잘리도록 유아 편의성 지원
+          // 톡! 눌러도 1개만 바로 잘리도록 유아 편의성 지원
           for (let i = fruits.length - 1; i >= 0; i--) {
             const f = fruits[i];
             if (Math.hypot(f.x - px, f.y - py) <= f.r + 22) {
               sliceFruit(f, i, -0.45);
+              handState.pointer.slicedThisDrag = true;
+              handState.pointer.cooldown = 0.25;
               return;
             }
           }
         },
 
         onPointerMove(px, py) {
+          // 1드래그(1모션)당 1개 과일만 절단
+          if (handState.pointer.slicedThisDrag) return;
           const arr = trails.pointer;
           if (arr.length > 0) {
             const prev = arr[arr.length - 1];
-            checkSegmentSlice(prev.x, prev.y, px, py);
+            const didSlice = checkSegmentSlice(prev.x, prev.y, px, py);
+            if (didSlice) {
+              handState.pointer.slicedThisDrag = true;
+              handState.pointer.cooldown = 0.25;
+            }
           }
           pushTrail('pointer', px, py);
         },
@@ -3002,19 +3045,50 @@
             if (Math.random() < 0.35) spawnFruit(w, h);
           }
 
-          // 모션 양손 칼날 궤적 & 충돌 판정
+          // 손별 쿨타임 감소
+          Object.values(handState).forEach((st) => {
+            if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
+          });
+
+          // 모션 양손 칼날: 1모션 1과일 + 0.38초 팔 복귀 잠금 + 스윙 속도 감지
           const body = engine.camera.getTrackedBody(w, h);
           if (body.detected && !engine.camera.touchMode) {
             [['left', body.leftHand], ['right', body.rightHand]].forEach(([key, hand]) => {
-              if (!hand) return;
+              const st = handState[key];
+              if (!hand) {
+                st.lastX = null;
+                st.lastY = null;
+                return;
+              }
               const hx = hand.x * w;
               const hy = hand.y * h;
-              const arr = trails[key];
-              if (arr.length > 0) {
-                const prev = arr[arr.length - 1];
-                checkSegmentSlice(prev.x, prev.y, hx, hy);
+
+              if (st.lastX !== null && st.lastY !== null) {
+                const segLen = Math.hypot(hx - st.lastX, hy - st.lastY);
+                const speed = segLen / Math.max(dt, 0.016);
+
+                // 팔을 내리거나 잠시 멈추면(저속) 다음 휘두름 준비 완료
+                if (st.needsReset && st.cooldown <= 0 && speed < h * 0.32) {
+                  st.needsReset = false;
+                }
+
+                // 힘차게 휘둘렀고 잠금 해제 상태일 때만 1개 절단
+                if (!st.needsReset && st.cooldown <= 0 && speed >= h * 0.40) {
+                  const didSlice = checkSegmentSlice(st.lastX, st.lastY, hx, hy);
+                  if (didSlice) {
+                    st.cooldown = 0.38;
+                    st.needsReset = true;
+                  }
+                }
               }
-              pushTrail(key, hx, hy);
+
+              st.lastX = hx;
+              st.lastY = hy;
+
+              // 잠금 해제 상태일 때만 밝은 검기 궤적 표시
+              if (!st.needsReset && st.cooldown <= 0) {
+                pushTrail(key, hx, hy);
+              }
             });
           }
 
