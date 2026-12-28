@@ -424,8 +424,8 @@
           </div>
         </div>
 
-        <!-- 중앙: 하트 -->
-        <div id="hudHearts" class="pixel-box px-3 py-1 sm:px-4 sm:py-1.5 rounded-lg text-lg sm:text-2xl tracking-widest text-rose-500">
+        <!-- 중앙: 하트 / 한글 난이도 전환 배지 -->
+        <div id="hudHearts" class="pointer-events-auto pixel-box px-3 py-1 sm:px-4 sm:py-1.5 rounded-lg text-lg sm:text-2xl tracking-widest text-rose-500">
           ♥♥♥
         </div>
 
@@ -465,7 +465,7 @@
 
       <!-- 말풍선 배너 -->
       <div class="flex justify-end mt-2">
-        <div id="hudSpeechBubble" class="hidden pixel-speech px-4 py-1.5 rounded-xl text-sm sm:text-lg text-slate-900 max-w-[90vw]">
+        <div id="hudSpeechBubble" class="hidden pixel-speech px-3.5 py-1.5 rounded-xl text-xs sm:text-base text-slate-900 max-w-[34vw]">
           하윤아, 준비됐니?
         </div>
       </div>
@@ -2264,6 +2264,15 @@
           spawnRoundBubbles();
         },
 
+        setDifficulty(nextDiff) {
+          if (!HANGUL_DIFFICULTY[nextDiff]) return;
+          engine.hangulDifficulty = nextDiff;
+          diffCfg = HANGUL_DIFFICULTY[nextDiff];
+          celebrateTimer = 0;
+          celebrateItem = null;
+          spawnRoundBubbles();
+        },
+
         onPointerDown(px, py, w, h) {
           if (celebrateTimer > 0) return;
           for (let i = bubbles.length - 1; i >= 0; i--) {
@@ -2314,7 +2323,7 @@
               askCurrentLetter();
             }
 
-            // 모션(양손·몸·머리)과 방울 터치 판정 (새 라운드 시작 후 1.6초 유예로 안내 음성 보호)
+            // 모션(양손·몸·머리)과 방울 터치 판정 (터치 모드는 직접 탭만 허용해 자동 오답 방지)
             const body = engine.camera.getTrackedBody(w, h);
             const layout = PixelArt.getStageLayout(w, h);
             const isCharView = engine.displayMode === 'character' || engine.camera.touchMode;
@@ -2322,7 +2331,7 @@
             const playerY = isCharView ? layout.floorY - h * 0.16 : (body.detected ? body.bodyY * h : h * 0.65);
 
             const touchPts = [];
-            if (body.detected && spawnGraceTimer <= 0) {
+            if (body.detected && !engine.camera.touchMode && spawnGraceTimer <= 0) {
               touchPts.push({ x: playerX, y: playerY, pad: 26 });
               touchPts.push({ x: playerX, y: Math.max(80, playerY - h * 0.12), pad: 24 });
               if (body.leftHand) touchPts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h, pad: 34 });
@@ -2405,11 +2414,11 @@
             }
           }
 
-          // 3. 상단 미션 카드 (찾을 자음 + 그림 단어 크게 표시)
+          // 3. 상단 미션 카드 (찾을 자음 + 그림 단어 크게 표시, 우측 말풍선과 여백 확보)
           const target = questionList[currentIdx];
           if (target) {
-            const cardW = Math.min(340, w * 0.72);
-            const cardH = 54;
+            const cardW = Math.min(280, w * 0.42);
+            const cardH = 48;
             const cx = (w - cardW) / 2;
             const cy = Math.max(54, h * 0.09);
             ctx.save();
@@ -2421,7 +2430,7 @@
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = '#1e293b';
-            ctx.font = 'bold 22px DungGeunMo, Jua, sans-serif';
+            ctx.font = 'bold 20px DungGeunMo, Jua, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(`찾아봐!  [ ${target.ch} ]  ${target.emoji} ${target.word}`, w / 2, cy + cardH / 2 + 1);
@@ -3782,6 +3791,15 @@
         engine.hangulDifficulty = btn.dataset.diff;
         syncHangulDiffUI();
       });
+    });
+
+    // 인게임 상단 난이도 배지(#hudHearts) 클릭 시 한글 게임 난이도 즉시 순환 변경
+    document.getElementById('hudHearts').addEventListener('click', () => {
+      if (engine.mode !== 'playing' || !engine.activeGame || typeof engine.activeGame.setDifficulty !== 'function') return;
+      const order = ['easy', 'normal', 'challenge'];
+      const nextDiff = order[(order.indexOf(engine.hangulDifficulty) + 1) % order.length];
+      engine.activeGame.setDifficulty(nextDiff);
+      syncHangulDiffUI();
     });
 
     syncDisplayModeUI();
