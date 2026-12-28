@@ -6,8 +6,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="하윤 오락실" />
+  <meta name="apple-mobile-web-app-title" content="모션 오락실" />
+  <meta name="theme-color" content="#38bdf8" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <title>16비트 모션 오락실</title>
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -52,6 +57,11 @@
 
     .font-pixel-en {
       font-family: 'Press Start 2P', 'DungGeunMo', monospace;
+    }
+
+    .keep-all {
+      word-break: keep-all;
+      overflow-wrap: break-word;
     }
 
     canvas {
@@ -182,164 +192,172 @@
     </div>
 
     <!-- 상단 콘텐츠 -->
-    <div id="hubInner" class="relative z-10 w-full max-w-5xl mx-auto px-4 pt-4 pb-6 flex-1 flex flex-col justify-center">
-      <!-- 타이틀 -->
-      <div class="text-center mb-3 sm:mb-4">
-        <div id="hubTitleBox" class="inline-block pixel-box px-6 py-4 sm:px-9 sm:py-5 rounded-xl bg-amber-300">
-          <h1 id="hubTitle" class="text-2xl sm:text-4xl text-slate-900 tracking-wide">
+    <div id="hubInner" class="relative z-10 w-full max-w-5xl mx-auto px-4 pt-3 pb-5 flex-1 flex flex-col justify-center">
+      <!-- 상단 바: 타이틀 + 우측 톱니바퀴(부모 설정) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
+        <div id="hubTitleBox" class="pixel-box px-4 py-2.5 sm:px-7 sm:py-3.5 rounded-xl bg-amber-300">
+          <h1 id="hubTitle" class="text-xl sm:text-3xl text-slate-900 tracking-wide">
             ★ 하윤이의 16비트 모션 오락실 ★
           </h1>
         </div>
-      </div>
-
-      <!-- 이름 / 키 / 목소리 / 전체화면 + 모드 & 캐릭터 선택 바 -->
-      <div id="hubSettingsBar" class="pixel-box rounded-xl p-4 sm:p-5 mb-5 flex flex-col items-center gap-3">
-        <div class="flex flex-wrap items-center justify-center gap-3 w-full">
-          <div class="flex items-center gap-2">
-            <label for="childNameInput" class="text-base sm:text-lg text-slate-800">👶 이름</label>
-            <input
-              id="childNameInput"
-              type="text"
-              value="하윤"
-              maxlength="8"
-              class="w-24 sm:w-28 px-3 py-1.5 bg-amber-50 border-4 border-slate-800 rounded-lg text-center text-lg sm:text-xl focus:outline-none focus:bg-white"
-            />
-          </div>
-
-          <div class="flex items-center gap-2">
-            <label for="childHeightInput" class="text-base sm:text-lg text-slate-800">📏 키</label>
-            <input
-              id="childHeightInput"
-              type="number"
-              value="95"
-              min="60"
-              max="160"
-              class="w-20 sm:w-24 px-2 py-1.5 bg-sky-50 border-4 border-slate-800 rounded-lg text-center text-lg sm:text-xl focus:outline-none focus:bg-white"
-            />
-            <span class="text-base sm:text-lg">cm</span>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <label for="voiceSelect" class="text-base sm:text-lg text-slate-800">🗣️ 목소리</label>
-            <select
-              id="voiceSelect"
-              class="max-w-[195px] sm:max-w-[235px] px-2.5 py-1.5 bg-emerald-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
-            >
-              <option value="ai_mp3">🎙️ AI 성우 MP3 (하윤 전용)</option>
-              <option value="auto">★ 브라우저 자동 추천</option>
-              <option value="system">시스템 기본 한국어</option>
-            </select>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <label for="speechRateSelect" class="text-base sm:text-lg text-slate-800">⚡ 말 속도</label>
-            <select
-              id="speechRateSelect"
-              class="px-2.5 py-1.5 bg-amber-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
-            >
-              <option value="0.95">천천히 (0.95x)</option>
-              <option value="1.15" selected>보통 (1.15x)</option>
-              <option value="1.30">빠르게 (1.30x)</option>
-              <option value="1.45">신나게 (1.45x)</option>
-            </select>
-          </div>
-
+        <div class="flex items-center gap-2 ml-auto">
           <button
-            id="testVoiceBtn"
+            id="hubSoundQuickBtn"
             type="button"
-            class="pixel-btn bg-sky-400 hover:bg-sky-300 text-slate-900 px-4 py-2 rounded-lg text-base sm:text-lg font-bold"
+            class="pixel-btn bg-sky-300 hover:bg-sky-200 text-slate-900 px-3 py-2 rounded-xl text-sm sm:text-base font-bold"
+            title="아이폰 Safari 소리 켜기 및 인사 테스트"
           >
-            🔊 이름 테스트
+            🔊 인사
           </button>
-
           <button
-            id="hubFullscreenBtn"
+            id="openSettingsBtn"
             type="button"
-            class="pixel-btn bg-amber-200 hover:bg-amber-300 text-slate-900 px-3.5 py-2 rounded-lg text-base sm:text-lg font-bold"
-            title="전체화면 전환"
+            class="pixel-btn bg-white hover:bg-amber-100 text-slate-900 px-3.5 py-2 rounded-xl text-sm sm:text-base font-bold flex items-center gap-1.5"
+            title="부모님 설정 열기"
           >
-            ⛶ 전체화면
+            <span>⚙️</span>
+            <span class="hidden sm:inline">부모 설정</span>
           </button>
         </div>
+      </div>
 
-        <!-- 2행: 화면 모드 선택 (캐릭터 / 카메라) + 캐릭터 선택 (토끼 / 악어 / 곰돌이) -->
-        <div class="w-full border-t-2 border-dashed border-slate-300 pt-3 flex flex-wrap items-center justify-center gap-3">
-          <div class="flex items-center gap-1.5">
-            <span class="text-sm sm:text-base text-slate-700 mr-1">🎬 화면:</span>
-            <button
-              id="modeCharacterBtn"
-              type="button"
-              class="pixel-btn bg-emerald-400 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🎭 캐릭터 모드
-            </button>
-            <button
-              id="modeCameraBtn"
-              type="button"
-              class="pixel-btn bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              📷 카메라 모드
-            </button>
-          </div>
-
-          <div id="characterPickerWrap" class="flex items-center gap-1.5">
-            <span class="text-sm sm:text-base text-slate-700 mr-1">✨ 캐릭터:</span>
-            <button
-              type="button"
-              data-char="rabbit"
-              class="char-select-btn pixel-btn bg-amber-300 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🐰 토끼
-            </button>
-            <button
-              type="button"
-              data-char="crocodile"
-              class="char-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🐊 악어
-            </button>
-            <button
-              type="button"
-              data-char="bear"
-              class="char-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🐻 곰돌이
-            </button>
-          </div>
-
-          <div id="hangulDiffWrap" class="flex items-center gap-1.5">
-            <span class="text-sm sm:text-base text-slate-700 mr-1">🫧 한글 난이도:</span>
-            <button
-              type="button"
-              data-diff="easy"
-              class="diff-select-btn pixel-btn bg-sky-300 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🌱 쉬움(2)
-            </button>
-            <button
-              type="button"
-              data-diff="normal"
-              class="diff-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🌿 보통(3)
-            </button>
-            <button
-              type="button"
-              data-diff="challenge"
-              class="diff-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold"
-            >
-              🌟 도전(4)
-            </button>
-          </div>
+      <!-- 오늘의 칭찬 도장판 + 현재 설정 요약 칩 -->
+      <div id="dailyStampBar" class="pixel-box rounded-xl px-4 py-2.5 sm:px-5 sm:py-3 mb-4 flex flex-wrap items-center justify-between gap-2 bg-amber-50/95">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-sm sm:text-base font-bold text-amber-900">🏆 오늘의 칭찬 도장판</span>
+          <div id="stampSlots" class="flex items-center gap-1.5"></div>
+          <span id="stampCountBadge" class="text-xs sm:text-sm px-2 py-0.5 rounded-md bg-amber-200 border-2 border-slate-800 text-slate-900 font-bold">0 / 5</span>
+        </div>
+        <div id="hubSummaryPill" class="text-xs sm:text-sm text-slate-700 bg-white px-2.5 py-1 rounded-lg border-2 border-slate-800">
+          🐰 하윤 · 🎭 캐릭터
         </div>
       </div>
 
       <!-- 확장형 게임 카드 그리드 (GAMES 레지스트리에서 자동 렌더링) -->
       <div id="gamesGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
 
-      <p id="hubTipText" class="text-center text-xs sm:text-sm text-slate-800 bg-white/80 rounded-lg py-2 px-4 mt-3 mx-auto">
-        💡 아이폰 Safari에서는 무음 스위치를 끄고 <b>[🔊 이름 테스트]</b>를 먼저 눌러 소리를 켜주세요!
+      <p id="hubTipText" class="text-center text-xs sm:text-sm text-slate-800 bg-white/85 rounded-lg py-1.5 px-4 mt-3 mx-auto keep-all">
+        💡 이름·캐릭터·목소리 변경은 우측 상단 <b>[⚙️ 부모 설정]</b>에서 할 수 있어요!
       </p>
+    </div>
+
+    <!-- 부모 설정 모달 (우측 상단 톱니바퀴로 열기) -->
+    <div id="parentSettingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-4">
+      <div class="pixel-box rounded-2xl p-4 sm:p-6 max-w-2xl w-full max-h-[90dvh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b-2 border-dashed border-slate-300 pb-3">
+          <h2 class="text-xl sm:text-2xl text-slate-900">⚙️ 부모님 설정</h2>
+          <button id="closeSettingsTopBtn" type="button" class="pixel-btn bg-slate-200 text-slate-900 px-3 py-1 rounded-lg text-sm font-bold">✕ 닫기</button>
+        </div>
+
+        <!-- 아이 정보 & 목소리 -->
+        <div id="hubSettingsBar" class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label for="childNameInput" class="text-sm sm:text-base text-slate-800">👶 이름</label>
+              <input
+                id="childNameInput"
+                type="text"
+                value="하윤"
+                maxlength="8"
+                class="w-24 sm:w-28 px-3 py-1.5 bg-amber-50 border-4 border-slate-800 rounded-lg text-center text-base sm:text-lg focus:outline-none focus:bg-white"
+              />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="childHeightInput" class="text-sm sm:text-base text-slate-800">📏 키</label>
+              <input
+                id="childHeightInput"
+                type="number"
+                value="95"
+                min="60"
+                max="160"
+                class="w-20 px-2 py-1.5 bg-sky-50 border-4 border-slate-800 rounded-lg text-center text-base sm:text-lg focus:outline-none focus:bg-white"
+              />
+              <span class="text-sm sm:text-base">cm</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="restIntervalSelect" class="text-sm sm:text-base text-slate-800">💧 휴식 알림</label>
+              <select
+                id="restIntervalSelect"
+                class="px-2.5 py-1.5 bg-sky-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
+              >
+                <option value="3" selected>3판마다 (권장)</option>
+                <option value="5">5판마다</option>
+                <option value="0">끄기</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label for="voiceSelect" class="text-sm sm:text-base text-slate-800">🗣️ 목소리</label>
+              <select
+                id="voiceSelect"
+                class="max-w-[215px] sm:max-w-[250px] px-2.5 py-1.5 bg-emerald-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
+              >
+                <option value="ai_mp3">🎙️ AI 성우 MP3 (하윤 전용)</option>
+                <option value="auto">★ 브라우저 자동 추천</option>
+                <option value="system">시스템 기본 한국어</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="speechRateSelect" class="text-sm sm:text-base text-slate-800">⚡ 말 속도</label>
+              <select
+                id="speechRateSelect"
+                class="px-2.5 py-1.5 bg-amber-50 border-4 border-slate-800 rounded-lg text-sm sm:text-base focus:outline-none focus:bg-white"
+              >
+                <option value="0.95">천천히 (0.95x)</option>
+                <option value="1.15" selected>보통 (1.15x)</option>
+                <option value="1.30">빠르게 (1.30x)</option>
+                <option value="1.45">신나게 (1.45x)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- AI 성우 톤 통일 토글 -->
+          <label class="flex items-center gap-2.5 bg-emerald-50 border-2 border-slate-800 rounded-xl px-3 py-2 cursor-pointer text-sm sm:text-base text-slate-800">
+            <input id="aiVoiceOnlyToggle" type="checkbox" checked class="w-5 h-5 accent-emerald-500" />
+            <span>🎙️ <b>AI 성우 톤 통일</b> (MP3 없는 동적 멘트에 기계음 섞임 방지 · 말풍선만 표시)</span>
+          </label>
+
+          <!-- 화면 모드 & 캐릭터 & 한글 난이도 -->
+          <div class="border-t-2 border-dashed border-slate-300 pt-3 flex flex-col gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm sm:text-base text-slate-700 mr-1">🎬 화면:</span>
+              <button id="modeCharacterBtn" type="button" class="pixel-btn bg-emerald-400 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🎭 캐릭터 모드</button>
+              <button id="modeCameraBtn" type="button" class="pixel-btn bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">📷 카메라 모드</button>
+            </div>
+
+            <div id="characterPickerWrap" class="flex flex-wrap items-center gap-2">
+              <span class="text-sm sm:text-base text-slate-700 mr-1">✨ 캐릭터:</span>
+              <button type="button" data-char="rabbit" class="char-select-btn pixel-btn bg-amber-300 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🐰 토끼</button>
+              <button type="button" data-char="crocodile" class="char-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🐊 악어</button>
+              <button type="button" data-char="bear" class="char-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🐻 곰돌이</button>
+            </div>
+
+            <div id="hangulDiffWrap" class="flex flex-wrap items-center gap-2">
+              <span class="text-sm sm:text-base text-slate-700 mr-1">🫧 비눗방울 모드:</span>
+              <button type="button" data-diff="free" class="diff-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🫧 자유 팡팡</button>
+              <button type="button" data-diff="easy" class="diff-select-btn pixel-btn bg-sky-300 text-slate-900 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🌱 한글 쉬움(2)</button>
+              <button type="button" data-diff="normal" class="diff-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🌿 한글 보통(3)</button>
+              <button type="button" data-diff="challenge" class="diff-select-btn pixel-btn bg-white text-slate-800 px-3 py-1.5 rounded-lg text-sm sm:text-base font-bold">🌟 한글 도전(4)</button>
+            </div>
+          </div>
+
+          <!-- 유틸리티 버튼 -->
+          <div class="border-t-2 border-dashed border-slate-300 pt-3 flex flex-wrap items-center gap-2">
+            <button id="testVoiceBtn" type="button" class="pixel-btn bg-sky-400 hover:bg-sky-300 text-slate-900 px-3.5 py-2 rounded-lg text-sm sm:text-base font-bold">🔊 이름 테스트</button>
+            <button id="hubFullscreenBtn" type="button" class="pixel-btn bg-amber-200 hover:bg-amber-300 text-slate-900 px-3.5 py-2 rounded-lg text-sm sm:text-base font-bold">⛶ 전체화면</button>
+            <button id="resetProgressBtn" type="button" class="pixel-btn bg-rose-200 hover:bg-rose-300 text-slate-900 px-3.5 py-2 rounded-lg text-sm sm:text-base font-bold ml-auto">🗑️ 기록 초기화</button>
+          </div>
+        </div>
+
+        <button id="closeSettingsBottomBtn" type="button" class="pixel-btn w-full bg-emerald-400 text-slate-900 py-2.5 rounded-xl text-base sm:text-lg font-bold">
+          ✅ 저장하고 닫기
+        </button>
+      </div>
     </div>
 
     <!-- 하단 16비트 잔디·벽돌 바닥 -->
@@ -480,13 +498,27 @@
         </h2>
         <p class="text-slate-600 text-base sm:text-lg mb-4">오늘도 신나게 몸을 움직였어요!</p>
 
-        <div class="border-y-2 border-dashed border-slate-300 py-4 my-5">
-          <div class="text-sm text-amber-700">최종 점수</div>
+        <div class="border-y-2 border-dashed border-slate-300 py-4 my-4">
+          <div class="flex items-center justify-center gap-2">
+            <span class="text-sm text-amber-700">최종 점수</span>
+            <span id="resultNewRecord" class="hidden text-xs px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold">🎉 신기록!</span>
+          </div>
           <div id="resultScore" class="font-pixel-en text-3xl sm:text-4xl text-orange-500 my-1">00000</div>
           <div class="text-sm sm:text-base text-slate-700">
             피한 돌: <span id="resultDodged" class="text-emerald-600 font-bold">0</span>개 &nbsp;|&nbsp;
             최고 콤보: <span id="resultCombo" class="text-sky-600 font-bold">0</span>
           </div>
+          <div id="resultStampNotice" class="mt-2 text-xs sm:text-sm text-amber-700 font-bold">
+            ⭐ 오늘의 칭찬 도장 +1!
+          </div>
+        </div>
+
+        <!-- 휴식 알림 배너 (기본 3판마다 표시) -->
+        <div id="restReminderBox" class="hidden mb-4 p-3 rounded-xl bg-sky-100 border-3 border-slate-800 text-sky-950 text-sm sm:text-base keep-all">
+          <div id="restReminderText" class="font-bold mb-2">💧 벌써 3판 했어요! 물 한 모금 마시고 잠깐 쉴까요?</div>
+          <button id="restBreakBtn" type="button" class="pixel-btn w-full bg-sky-300 hover:bg-sky-200 text-slate-900 py-2 rounded-lg text-sm sm:text-base font-bold">
+            💧 물 마시고 쉴게요 (메뉴로)
+          </button>
         </div>
 
         <div class="flex gap-3">
@@ -576,6 +608,7 @@
         this.ttsUnlocked = false;
         this.currentUtterId = 0;
         this.selectedVoiceName = 'ai_mp3';
+        this.aiVoiceOnly = true;
         this.speechRate = 1.15;
         this._activeUtterance = null;
         this.onSpeechCallback = null;
@@ -854,7 +887,7 @@
         this.isDucking = active;
       }
 
-      speak(text, { priority = false, cooldown = 3200, audioKey = null } = {}) {
+      speak(text, { priority = false, cooldown = 3200, audioKey = null, allowTtsFallback = false } = {}) {
         if (!this.ttsEnabled) return;
         const now = Date.now();
         if (!priority && now - this.lastTtsTime < cooldown) return;
@@ -924,7 +957,13 @@
           }
         }
 
-        // 2순위: 이름 변경 시 또는 MP3 미지정 멘트 → Web Speech API 폴백
+        // 2순위: AI 성우 톤 통일이 켜져 있고 하윤 AI MP3 모드라면 기계음(TTS) 섞임 방지 (한글 단어 학습 등 필수 발음 제외)
+        if (this.selectedVoiceName === 'ai_mp3' && currentName === '하윤' && this.aiVoiceOnly && !allowTtsFallback) {
+          this.lastTtsTime = now;
+          return;
+        }
+
+        // 3순위: 이름 변경 시 또는 브라우저 TTS 선택 시 → Web Speech API 폴백
         const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
         if (!synth) return;
         const isBusy = this.isAudioPlaying || synth.speaking || synth.pending;
@@ -2056,26 +2095,139 @@
     }
 
     /* -----------------------------------------------------------
-     * 4-B. 미니게임 3: 한글 비눗방울 팡팡 (ㄱ~ㅎ 14자 1단계 통합 · 아주 느리게 · 찾을 때까지 대기)
+     * 4-B. 미니게임 3: 비눗방울 팡팡 (자유 팡팡 + 한글 ㄱ~ㅎ 14자 다양한 단어 & 정확한 발음 학습)
      * ----------------------------------------------------------- */
     const HANGUL_CONSONANTS = [
-      { code: 'c00', ch: 'ㄱ', sound: '그~', word: '기린', emoji: '🦒', name: '기역' },
-      { code: 'c01', ch: 'ㄴ', sound: '느~', word: '나비', emoji: '🦋', name: '니은' },
-      { code: 'c02', ch: 'ㄷ', sound: '드~', word: '다람쥐', emoji: '🐿️', name: '디귿' },
-      { code: 'c03', ch: 'ㄹ', sound: '르~', word: '라면', emoji: '🍜', name: '리을' },
-      { code: 'c04', ch: 'ㅁ', sound: '므~', word: '모자', emoji: '🧢', name: '미음' },
-      { code: 'c05', ch: 'ㅂ', sound: '브~', word: '바나나', emoji: '🍌', name: '비읍' },
-      { code: 'c06', ch: 'ㅅ', sound: '스~', word: '사과', emoji: '🍎', name: '시옷' },
-      { code: 'c07', ch: 'ㅇ', sound: '응~', word: '오리', emoji: '🦆', name: '이응' },
-      { code: 'c08', ch: 'ㅈ', sound: '즈~', word: '자동차', emoji: '🚗', name: '지읒' },
-      { code: 'c09', ch: 'ㅊ', sound: '츠~', word: '치즈', emoji: '🧀', name: '치읓' },
-      { code: 'c10', ch: 'ㅋ', sound: '크~', word: '카메라', emoji: '📷', name: '키읔' },
-      { code: 'c11', ch: 'ㅌ', sound: '트~', word: '토끼', emoji: '🐰', name: '티읕' },
-      { code: 'c12', ch: 'ㅍ', sound: '프~', word: '포도', emoji: '🍇', name: '피읖' },
-      { code: 'c13', ch: 'ㅎ', sound: '흐~', word: '하마', emoji: '🦛', name: '히읗' }
+      { code: 'c00', ch: 'ㄱ', sound: '그', name: '기역', words: [
+        { word: '기린', emoji: '🦒', isDefault: true },
+        { word: '강아지', emoji: '🐶' },
+        { word: '고양이', emoji: '🐱' },
+        { word: '곰돌이', emoji: '🐻' },
+        { word: '기차', emoji: '🚂' },
+        { word: '개구리', emoji: '🐸' }
+      ]},
+      { code: 'c01', ch: 'ㄴ', sound: '느', name: '니은', words: [
+        { word: '나비', emoji: '🦋', isDefault: true },
+        { word: '나무', emoji: '🌳' },
+        { word: '눈사람', emoji: '⛄' },
+        { word: '노래', emoji: '🎵' },
+        { word: '낙타', emoji: '🐪' }
+      ]},
+      { code: 'c02', ch: 'ㄷ', sound: '드', name: '디귿', words: [
+        { word: '다람쥐', emoji: '🐿️', isDefault: true },
+        { word: '돼지', emoji: '🐷' },
+        { word: '돌고래', emoji: '🐬' },
+        { word: '달님', emoji: '🌙' },
+        { word: '도넛', emoji: '🍩' }
+      ]},
+      { code: 'c03', ch: 'ㄹ', sound: '르', name: '리을', words: [
+        { word: '라면', emoji: '🍜', isDefault: true },
+        { word: '로봇', emoji: '🤖' },
+        { word: '레몬', emoji: '🍋' },
+        { word: '리본', emoji: '🎀' },
+        { word: '로켓', emoji: '🚀' }
+      ]},
+      { code: 'c04', ch: 'ㅁ', sound: '므', name: '미음', words: [
+        { word: '모자', emoji: '🧢', isDefault: true },
+        { word: '무지개', emoji: '🌈' },
+        { word: '물고기', emoji: '🐟' },
+        { word: '문어', emoji: '🐙' },
+        { word: '말', emoji: '🐴' }
+      ]},
+      { code: 'c05', ch: 'ㅂ', sound: '브', name: '비읍', words: [
+        { word: '바나나', emoji: '🍌', isDefault: true },
+        { word: '별님', emoji: '⭐' },
+        { word: '비행기', emoji: '✈️' },
+        { word: '버스', emoji: '🚌' },
+        { word: '병아리', emoji: '🐤' }
+      ]},
+      { code: 'c06', ch: 'ㅅ', sound: '스', name: '시옷', words: [
+        { word: '사과', emoji: '🍎', isDefault: true },
+        { word: '사자', emoji: '🦁' },
+        { word: '수박', emoji: '🍉' },
+        { word: '소', emoji: '🐮' },
+        { word: '선물', emoji: '🎁' }
+      ]},
+      { code: 'c07', ch: 'ㅇ', sound: '으', name: '이응', words: [
+        { word: '오리', emoji: '🦆', isDefault: true },
+        { word: '우산', emoji: '☂️' },
+        { word: '여우', emoji: '🦊' },
+        { word: '아이스크림', emoji: '🍦' },
+        { word: '원숭이', emoji: '🐵' }
+      ]},
+      { code: 'c08', ch: 'ㅈ', sound: '즈', name: '지읒', words: [
+        { word: '자동차', emoji: '🚗', isDefault: true },
+        { word: '자전거', emoji: '🚲' },
+        { word: '쥐', emoji: '🐭' },
+        { word: '주스', emoji: '🧃' },
+        { word: '장미', emoji: '🌹' }
+      ]},
+      { code: 'c09', ch: 'ㅊ', sound: '츠', name: '치읓', words: [
+        { word: '치즈', emoji: '🧀', isDefault: true },
+        { word: '책', emoji: '📖' },
+        { word: '축구공', emoji: '⚽' },
+        { word: '체리', emoji: '🍒' },
+        { word: '초콜릿', emoji: '🍫' }
+      ]},
+      { code: 'c10', ch: 'ㅋ', sound: '크', name: '키읔', words: [
+        { word: '카메라', emoji: '📷', isDefault: true },
+        { word: '코끼리', emoji: '🐘' },
+        { word: '케이크', emoji: '🎂' },
+        { word: '코알라', emoji: '🐨' },
+        { word: '쿠키', emoji: '🍪' }
+      ]},
+      { code: 'c11', ch: 'ㅌ', sound: '트', name: '티읕', words: [
+        { word: '토끼', emoji: '🐰', isDefault: true },
+        { word: '트럭', emoji: '🚚' },
+        { word: '토마토', emoji: '🍅' },
+        { word: '태양', emoji: '☀️' },
+        { word: '텐트', emoji: '⛺' }
+      ]},
+      { code: 'c12', ch: 'ㅍ', sound: '프', name: '피읖', words: [
+        { word: '포도', emoji: '🍇', isDefault: true },
+        { word: '펭귄', emoji: '🐧' },
+        { word: '피자', emoji: '🍕' },
+        { word: '풍선', emoji: '🎈' },
+        { word: '판다', emoji: '🐼' }
+      ]},
+      { code: 'c13', ch: 'ㅎ', sound: '흐', name: '히읗', words: [
+        { word: '하마', emoji: '🦛', isDefault: true },
+        { word: '호랑이', emoji: '🐯' },
+        { word: '해바라기', emoji: '🌻' },
+        { word: '햄버거', emoji: '🍔' },
+        { word: '하트', emoji: '❤️' }
+      ]}
     ];
 
+    // 매 판마다 각 자음의 단어를 다양하게 랜덤 선택해 새로운 어휘 학습!
+    function buildHangulQuestionList(shuffleOrder = false) {
+      const list = HANGUL_CONSONANTS.map((c) => {
+        const picked = c.words[Math.floor(Math.random() * c.words.length)];
+        return {
+          code: c.code,
+          ch: c.ch,
+          sound: c.sound,
+          name: c.name,
+          word: picked.word,
+          emoji: picked.emoji,
+          isDefaultWord: Boolean(picked.isDefault)
+        };
+      });
+      if (shuffleOrder) {
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [list[i], list[j]] = [list[j], list[i]];
+        }
+      }
+      return list;
+    }
+
     const HANGUL_DIFFICULTY = {
+      free: {
+        label: '🫧 자유',
+        isFreePop: true,
+        durationSec: 60
+      },
       easy: {
         label: '🌱 쉬움',
         bubbleCount: 2,
@@ -2113,7 +2265,7 @@
 
     function createHangulBubbleGame(engine) {
       let diffCfg = HANGUL_DIFFICULTY[engine.hangulDifficulty] || HANGUL_DIFFICULTY.easy;
-      let questionList = [...HANGUL_CONSONANTS];
+      let questionList = buildHangulQuestionList(false);
       let currentIdx = 0;
       let score = 0;
       let foundCount = 0;
@@ -2128,15 +2280,27 @@
       let puppyMood = 'idle';
       let puppyTimer = 0;
       let bubbles = [];
+      let freeBubbles = []; // 자유 팡팡 모드용 날아오는 비눗방울
+      let freeSpawnTimer = 0.35;
+      let freeTimeLeft = 60;
+      let freeComboTimer = 0;
       let particles = [];
       let floatTexts = [];
 
       const updateHud = () => {
-        engine.ui.setHud({
-          stage: `${Math.min(currentIdx + 1, questionList.length)}/${questionList.length}`,
-          score,
-          heartsText: diffCfg.label
-        });
+        if (diffCfg.isFreePop) {
+          engine.ui.setHud({
+            stage: `${Math.ceil(freeTimeLeft)}s`,
+            score,
+            heartsText: diffCfg.label
+          });
+        } else {
+          engine.ui.setHud({
+            stage: `${Math.min(currentIdx + 1, questionList.length)}/${questionList.length}`,
+            score,
+            heartsText: diffCfg.label
+          });
+        }
       };
 
       const spawnParticles = (x, y, color, count = 16) => {
@@ -2154,14 +2318,69 @@
         }
       };
 
+      // 정확한 한글 자음 이름(기역·니은·디귿·리을...) + 음가(그·느·드·르...) + 다양한 단어 발음 안내
       const askCurrentLetter = () => {
         const target = questionList[currentIdx];
         if (!target) return;
         const voc = getVocative(engine.childName);
         engine.audio.speak(
-          `${voc}! ${target.sound} ${target.word}의 ${target.ch} 방울을 찾아 팡! 터뜨려봐!`,
-          { priority: true, audioKey: `${target.code}_ask` }
+          `${voc}! ${target.name}, ${target.sound}! ${target.word}의 ${target.name} 방울을 찾아 팡! 터뜨려봐!`,
+          { priority: true, audioKey: target.isDefaultWord ? `${target.code}_ask` : null, allowTtsFallback: true }
         );
+      };
+
+      // 자유 팡팡 모드: 아래/옆에서 둥실둥실 날아오는 알록달록 비눗방울 생성
+      const spawnFreeBubble = (w, h) => {
+        const tints = ['#7dd3fc', '#f9a8d4', '#a7f3d0', '#fde68a', '#c4b5fd', '#fdba74'];
+        const isRainbow = Math.random() < 0.14;
+        const r = isRainbow
+          ? Math.max(46, Math.min(72, Math.round(h * 0.1)))
+          : Math.max(30, Math.min(58, Math.round(h * (0.055 + Math.random() * 0.045))));
+        const fromSide = Math.random() < 0.3;
+        let x, y, vx, vy;
+        if (fromSide) {
+          const left = Math.random() < 0.5;
+          x = left ? -r : w + r;
+          y = h * (0.28 + Math.random() * 0.45);
+          vx = left ? (48 + Math.random() * 44) : -(48 + Math.random() * 44);
+          vy = -22 - Math.random() * 26;
+        } else {
+          x = w * (0.12 + Math.random() * 0.76);
+          y = h + r * 0.8;
+          vx = (Math.random() - 0.5) * 44;
+          vy = -(62 + Math.random() * 48);
+        }
+        freeBubbles.push({
+          x, y, vx, vy, r,
+          isRainbow,
+          tint: tints[Math.floor(Math.random() * tints.length)],
+          wobblePhase: Math.random() * Math.PI * 2
+        });
+      };
+
+      const popFreeBubble = (idx) => {
+        const fb = freeBubbles[idx];
+        if (!fb) return;
+        freeBubbles.splice(idx, 1);
+        foundCount++;
+        streak++;
+        freeComboTimer = 2.2;
+        if (streak > maxStreak) maxStreak = streak;
+        const pts = fb.isRainbow ? 50 : 10;
+        score += pts;
+        puppyMood = 'cheer';
+        puppyTimer = 0.9;
+        spawnParticles(fb.x, fb.y, fb.isRainbow ? '#f472b6' : fb.tint, fb.isRainbow ? 24 : 14);
+        floatTexts.push({
+          x: fb.x,
+          y: fb.y,
+          text: fb.isRainbow ? `🌈 무지개 팡! +${pts}` : `팡! +${pts}`,
+          color: fb.isRainbow ? '#f472b6' : '#fde047',
+          life: 1.0
+        });
+        engine.audio.playSfx('pop');
+        if (fb.isRainbow) engine.audio.playSfx('star');
+        updateHud();
       };
 
       const spawnRoundBubbles = () => {
@@ -2172,7 +2391,7 @@
         spawnGraceTimer = 1.6;
 
         // 난이도별 방울 개수 (쉬움 2 / 보통 3 / 도전 4)
-        const others = HANGUL_CONSONANTS.filter((item) => item.code !== target.code);
+        const others = questionList.filter((item) => item.code !== target.code);
         for (let i = others.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [others[i], others[j]] = [others[j], others[i]];
@@ -2205,6 +2424,7 @@
 
       const triggerBubbleHit = (b, bx, by) => {
         if (celebrateTimer > 0) return;
+        const target = questionList[currentIdx];
         if (b.isTarget) {
           // 정답 방울 팡!
           foundCount++;
@@ -2220,7 +2440,7 @@
           floatTexts.push({
             x: bx,
             y: by,
-            text: `팡! ${b.item.emoji} ${b.item.word} (${b.item.ch})`,
+            text: `팡! ${b.item.emoji} ${b.item.word} (${b.item.name} · ${b.item.ch})`,
             color: '#fde047',
             life: 1.5
           });
@@ -2230,11 +2450,11 @@
 
           const subj = getSubject(engine.childName);
           engine.audio.speak(
-            `딩동댕! ${subj} 최고야! ${b.item.sound} ${b.item.word}의 ${b.item.ch}!`,
-            { priority: true, audioKey: `${b.item.code}_ok` }
+            `딩동댕! ${subj} 최고야! ${b.item.name}, ${b.item.sound}! ${b.item.word}의 ${b.item.name}!`,
+            { priority: true, audioKey: b.item.isDefaultWord ? `${b.item.code}_ok` : null, allowTtsFallback: true }
           );
         } else {
-          // 오답 방울: 감점 없이 말랑 튕김 + 자연 복습
+          // 오답 방울: 감점 없이 말랑 튕김 + 정확한 자음 이름 복습
           if (b.wrongCooldown > 0) return;
           b.wrongCooldown = 2.0;
           b.bounceOffset = -22;
@@ -2243,13 +2463,13 @@
           floatTexts.push({
             x: bx,
             y: by - 14,
-            text: `${b.item.emoji} ${b.item.word} (${b.item.ch})`,
+            text: `${b.item.emoji} ${b.item.word} (${b.item.name} · ${b.item.ch})`,
             color: '#ffffff',
-            life: 1.1
+            life: 1.15
           });
           engine.audio.speak(
-            `어? 이건 ${b.item.word}의 ${b.item.ch}이야! 다른 방울을 찾아볼까?`,
-            { priority: true, audioKey: `${b.item.code}_wrong` }
+            `어? 이건 ${b.item.word}의 ${b.item.name}이야! ${target ? target.name + ' ' : '다른 '}방울을 찾아볼까?`,
+            { priority: true, audioKey: b.item.isDefaultWord ? `${b.item.code}_wrong` : null, allowTtsFallback: true }
           );
         }
       };
@@ -2264,41 +2484,69 @@
         return { x, y, r };
       };
 
+      const initMode = () => {
+        diffCfg = HANGUL_DIFFICULTY[engine.hangulDifficulty] || HANGUL_DIFFICULTY.easy;
+        celebrateTimer = 0;
+        celebrateItem = null;
+        bubbles = [];
+        freeBubbles = [];
+        if (diffCfg.isFreePop) {
+          freeTimeLeft = diffCfg.durationSec || 60;
+          freeSpawnTimer = 0.2;
+          freeComboTimer = 0;
+          updateHud();
+          const voc = getVocative(engine.childName);
+          engine.audio.speak(`${voc}, 날아오는 알록달록 비눗방울을 마음껏 팡팡 터뜨려봐!`, { priority: true, audioKey: 'bubble_start' });
+        } else {
+          questionList = buildHangulQuestionList(diffCfg.shuffleOrder);
+          currentIdx = 0;
+          spawnRoundBubbles();
+        }
+      };
+
       return {
         start() {
-          diffCfg = HANGUL_DIFFICULTY[engine.hangulDifficulty] || HANGUL_DIFFICULTY.easy;
-          questionList = [...HANGUL_CONSONANTS];
-          if (diffCfg.shuffleOrder) {
-            for (let i = questionList.length - 1; i > 0; i--) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [questionList[i], questionList[j]] = [questionList[j], questionList[i]];
-            }
-          }
-          currentIdx = 0;
           score = 0;
           foundCount = 0;
           streak = 0;
           maxStreak = 0;
           elapsed = 0;
-          celebrateTimer = 0;
-          celebrateItem = null;
           particles = [];
           floatTexts = [];
           engine.audio.setTempoByStage(1);
           engine.audio.startBgm();
-          spawnRoundBubbles();
+          initMode();
         },
 
         setDifficulty(nextDiff) {
           if (!HANGUL_DIFFICULTY[nextDiff]) return;
           engine.hangulDifficulty = nextDiff;
-          diffCfg = HANGUL_DIFFICULTY[nextDiff];
-          celebrateTimer = 0;
-          celebrateItem = null;
-          spawnRoundBubbles();
+          engine.saveState();
+          initMode();
         },
 
         onPointerDown(px, py, w, h) {
+          if (diffCfg.isFreePop) {
+            for (let i = freeBubbles.length - 1; i >= 0; i--) {
+              const fb = freeBubbles[i];
+              if (Math.hypot(fb.x - px, fb.y - py) <= fb.r + 22) {
+                popFreeBubble(i);
+                return;
+              }
+            }
+            return;
+          }
+          // 상단 미션 카드 탭 시 현재 자음 발음 다시 듣기!
+          const hudEl = document.getElementById('gameHUD');
+          const hudBottom = hudEl ? Math.ceil(hudEl.getBoundingClientRect().bottom) : 112;
+          const cardW = Math.min(340, w * 0.62);
+          const cardH = 52;
+          const cx = (w - cardW) / 2;
+          const cy = Math.max(118, Math.min(h * 0.24, hudBottom + 10));
+          if (px >= cx && px <= cx + cardW && py >= cy && py <= cy + cardH) {
+            askCurrentLetter();
+            return;
+          }
           if (celebrateTimer > 0) return;
           for (let i = bubbles.length - 1; i >= 0; i--) {
             const b = bubbles[i];
@@ -2317,62 +2565,114 @@
             if (puppyTimer <= 0) puppyMood = 'idle';
           }
 
-          // 정답 축하 후 다음 자음 전환 (14자 완주 시 종료)
-          if (celebrateTimer > 0) {
-            celebrateTimer -= dt;
-            if (celebrateTimer <= 0) {
-              celebrateItem = null;
-              currentIdx++;
-              if (currentIdx >= questionList.length) {
-                engine.audio.stopBgm();
-                engine.audio.playSfx('fanfare');
-                engine.finishGame({
-                  score,
-                  dodgedCount: foundCount,
-                  maxCombo: maxStreak,
-                  statLabel: '찾은 한글',
-                  audioKey: 'bubble_clear',
-                  customSpeech: `우와! ${getSubject(engine.childName)} 기역부터 히읗까지 다 찾았어! 정말 최고야!`
-                });
-                return;
-              }
-              spawnRoundBubbles();
+          if (diffCfg.isFreePop) {
+            // 자유 팡팡 모드 업데이트
+            freeTimeLeft = Math.max(0, freeTimeLeft - dt);
+            updateHud();
+            if (freeComboTimer > 0) {
+              freeComboTimer -= dt;
+              if (freeComboTimer <= 0) streak = 0;
             }
-          } else {
-            // 정답을 찾을 때까지 무한 대기 + 11초마다 부드러운 음성 재안내
-            waitTimer += dt;
-            reaskTimer += dt;
-            if (spawnGraceTimer > 0) spawnGraceTimer = Math.max(0, spawnGraceTimer - dt);
-            if (reaskTimer >= 11.5) {
-              reaskTimer = 0;
-              askCurrentLetter();
+            freeSpawnTimer -= dt;
+            if (freeSpawnTimer <= 0 && freeBubbles.length < 11) {
+              spawnFreeBubble(w, h);
+              freeSpawnTimer = 0.42 + Math.random() * 0.35;
             }
 
-            // 모션(양손·몸·머리)과 방울 터치 판정 (터치 모드는 직접 탭만 허용해 자동 오답 방지)
             const body = engine.camera.getTrackedBody(w, h);
             const layout = PixelArt.getStageLayout(w, h);
             const isCharView = engine.displayMode === 'character' || engine.camera.touchMode;
             const playerX = body.detected ? body.centerX * w : w * 0.5;
             const playerY = isCharView ? layout.floorY - h * 0.16 : (body.detected ? body.bodyY * h : h * 0.65);
-
             const touchPts = [];
-            if (body.detected && !engine.camera.touchMode && spawnGraceTimer <= 0) {
-              touchPts.push({ x: playerX, y: playerY, pad: 26 });
-              touchPts.push({ x: playerX, y: Math.max(80, playerY - h * 0.12), pad: 24 });
-              if (body.leftHand) touchPts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h, pad: 34 });
-              if (body.rightHand) touchPts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h, pad: 34 });
+            if (body.detected && !engine.camera.touchMode) {
+              touchPts.push({ x: playerX, y: playerY, pad: 28 });
+              touchPts.push({ x: playerX, y: Math.max(80, playerY - h * 0.12), pad: 26 });
+              if (body.leftHand) touchPts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h, pad: 36 });
+              if (body.rightHand) touchPts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h, pad: 36 });
             }
 
-            for (let i = bubbles.length - 1; i >= 0; i--) {
-              const b = bubbles[i];
-              if (b.wrongCooldown > 0) b.wrongCooldown = Math.max(0, b.wrongCooldown - dt);
-              if (b.bounceOffset < 0) b.bounceOffset = Math.min(0, b.bounceOffset + 55 * dt);
-
-              const pos = getBubbleScreenPos(b, w, h);
-              const hit = touchPts.some(pt => Math.hypot(pos.x - pt.x, pos.y - pt.y) < pos.r + pt.pad);
+            for (let i = freeBubbles.length - 1; i >= 0; i--) {
+              const fb = freeBubbles[i];
+              fb.x += (fb.vx + Math.sin(elapsed * 2.2 + fb.wobblePhase) * 26) * dt;
+              fb.y += fb.vy * dt;
+              const hit = touchPts.some(pt => Math.hypot(fb.x - pt.x, fb.y - pt.y) < fb.r + pt.pad);
               if (hit) {
-                triggerBubbleHit(b, pos.x, pos.y);
-                break;
+                popFreeBubble(i);
+                continue;
+              }
+              if (fb.y < -fb.r * 1.6 || fb.x < -fb.r * 2.5 || fb.x > w + fb.r * 2.5) {
+                freeBubbles.splice(i, 1);
+              }
+            }
+
+            if (freeTimeLeft <= 0) {
+              engine.audio.stopBgm();
+              engine.audio.playSfx('fanfare');
+              engine.finishGame({
+                score,
+                dodgedCount: foundCount,
+                maxCombo: maxStreak,
+                audioKey: 'bubble_clear',
+                customSpeech: `우와! ${getSubject(engine.childName)} 비눗방울 ${foundCount}개나 팡팡 터뜨렸어! 정말 최고야!`
+              });
+              return;
+            }
+          } else {
+            // 한글 자음 찾기 모드 업데이트
+            if (celebrateTimer > 0) {
+              celebrateTimer -= dt;
+              if (celebrateTimer <= 0) {
+                celebrateItem = null;
+                currentIdx++;
+                if (currentIdx >= questionList.length) {
+                  engine.audio.stopBgm();
+                  engine.audio.playSfx('fanfare');
+                  engine.finishGame({
+                    score,
+                    dodgedCount: foundCount,
+                    maxCombo: maxStreak,
+                    audioKey: 'bubble_clear',
+                    customSpeech: `우와! ${getSubject(engine.childName)} 기역부터 히읗까지 다 찾았어! 정말 최고야!`
+                  });
+                  return;
+                }
+                spawnRoundBubbles();
+              }
+            } else {
+              waitTimer += dt;
+              reaskTimer += dt;
+              if (spawnGraceTimer > 0) spawnGraceTimer = Math.max(0, spawnGraceTimer - dt);
+              if (reaskTimer >= 11.5) {
+                reaskTimer = 0;
+                askCurrentLetter();
+              }
+
+              const body = engine.camera.getTrackedBody(w, h);
+              const layout = PixelArt.getStageLayout(w, h);
+              const isCharView = engine.displayMode === 'character' || engine.camera.touchMode;
+              const playerX = body.detected ? body.centerX * w : w * 0.5;
+              const playerY = isCharView ? layout.floorY - h * 0.16 : (body.detected ? body.bodyY * h : h * 0.65);
+
+              const touchPts = [];
+              if (body.detected && !engine.camera.touchMode && spawnGraceTimer <= 0) {
+                touchPts.push({ x: playerX, y: playerY, pad: 26 });
+                touchPts.push({ x: playerX, y: Math.max(80, playerY - h * 0.12), pad: 24 });
+                if (body.leftHand) touchPts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h, pad: 34 });
+                if (body.rightHand) touchPts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h, pad: 34 });
+              }
+
+              for (let i = bubbles.length - 1; i >= 0; i--) {
+                const b = bubbles[i];
+                if (b.wrongCooldown > 0) b.wrongCooldown = Math.max(0, b.wrongCooldown - dt);
+                if (b.bounceOffset < 0) b.bounceOffset = Math.min(0, b.bounceOffset + 55 * dt);
+
+                const pos = getBubbleScreenPos(b, w, h);
+                const hit = touchPts.some(pt => Math.hypot(pos.x - pt.x, pos.y - pt.y) < pos.r + pt.pad);
+                if (hit) {
+                  triggerBubbleHit(b, pos.x, pos.y);
+                  break;
+                }
               }
             }
           }
@@ -2439,81 +2739,121 @@
             }
           }
 
-          // 3. 상단 미션 카드 (찾을 자음 + 그림 단어 크게 표시, 우측 말풍선과 여백 확보)
-          const target = questionList[currentIdx];
-          if (target) {
-            const cardW = Math.min(280, w * 0.42);
-            const cardH = 48;
-            const cx = (w - cardW) / 2;
-            const cy = Math.max(54, h * 0.09);
-            ctx.save();
-            ctx.fillStyle = '#fffdf5';
-            ctx.strokeStyle = '#1e293b';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.roundRect(cx, cy, cardW, cardH, 12);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#1e293b';
-            ctx.font = 'bold 20px DungGeunMo, Jua, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`찾아봐!  [ ${target.ch} ]  ${target.emoji} ${target.word}`, w / 2, cy + cardH / 2 + 1);
-            ctx.restore();
-          }
-
-          // 4. 한글 비눗방울 (난이도별 2/3/4개, 큼직하고 선명하게)
-          const hintActive = waitTimer >= diffCfg.hintDelay;
-          bubbles.forEach((b) => {
-            const { x, y, r } = getBubbleScreenPos(b, w, h);
-            const pulse = 1 + Math.sin(elapsed * 2.4 + b.phaseX) * 0.035;
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.scale(pulse, pulse);
-
-            // 난이도별 시간 경과 후 정답 방울 황금 반짝이 힌트 링
-            if (b.isTarget && hintActive) {
-              ctx.strokeStyle = Math.floor(elapsed * 5) % 2 === 0 ? '#facc15' : '#fb923c';
-              ctx.lineWidth = 6;
-              ctx.setLineDash([10, 8]);
+          if (diffCfg.isFreePop) {
+            // 자유 팡팡 모드: 날아오는 알록달록 비눗방울 렌더링
+            freeBubbles.forEach((fb) => {
+              const pulse = 1 + Math.sin(elapsed * 3.5 + fb.wobblePhase) * 0.04;
+              ctx.save();
+              ctx.translate(fb.x, fb.y);
+              ctx.scale(pulse, pulse);
+              const g = ctx.createRadialGradient(-fb.r * 0.3, -fb.r * 0.3, fb.r * 0.1, 0, 0, fb.r);
+              if (fb.isRainbow) {
+                const hue = (elapsed * 180 + fb.wobblePhase * 60) % 360;
+                g.addColorStop(0, 'rgba(255,255,255,0.96)');
+                g.addColorStop(0.5, `hsla(${hue}, 95%, 72%, 0.72)`);
+                g.addColorStop(1, `hsla(${(hue + 90) % 360}, 95%, 62%, 0.92)`);
+              } else {
+                g.addColorStop(0, 'rgba(255,255,255,0.92)');
+                g.addColorStop(0.55, fb.tint + '88');
+                g.addColorStop(1, fb.tint + 'dd');
+              }
+              ctx.fillStyle = g;
               ctx.beginPath();
-              ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+              ctx.arc(0, 0, fb.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.lineWidth = fb.isRainbow ? 4.5 : 3.5;
+              ctx.strokeStyle = fb.isRainbow ? '#f472b6' : '#1e293b';
               ctx.stroke();
-              ctx.setLineDash([]);
+              // 픽셀 하이라이트
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(-fb.r * 0.46, -fb.r * 0.48, fb.r * 0.24, fb.r * 0.16);
+              if (fb.isRainbow) {
+                ctx.font = `${Math.round(fb.r * 0.72)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🌈', 0, 2);
+              }
+              ctx.restore();
+            });
+          } else {
+            // 3. 상단 미션 카드 (자음 + 정확한 이름 표시, HUD 아래에 겹치지 않게 배치, 탭하면 발음 다시 듣기!)
+            const target = questionList[currentIdx];
+            if (target) {
+              const hudEl = document.getElementById('gameHUD');
+              const hudBottom = hudEl ? Math.ceil(hudEl.getBoundingClientRect().bottom) : 112;
+              const cardW = Math.min(340, w * 0.62);
+              const cardH = 52;
+              const cx = (w - cardW) / 2;
+              const cy = Math.max(118, Math.min(h * 0.24, hudBottom + 10));
+              ctx.save();
+              ctx.fillStyle = '#fffdf5';
+              ctx.strokeStyle = '#1e293b';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.roundRect(cx, cy, cardW, cardH, 12);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#1e293b';
+              ctx.font = 'bold 19px DungGeunMo, Jua, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(`🔊 [ ${target.ch} · ${target.name} ]  ${target.emoji} ${target.word}`, w / 2, cy + cardH / 2 + 1);
+              ctx.restore();
             }
 
-            const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
-            g.addColorStop(0, 'rgba(255,255,255,0.92)');
-            g.addColorStop(0.55, b.tint + '88');
-            g.addColorStop(1, b.tint + 'dd');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(0, 0, r, 0, Math.PI * 2);
-            ctx.fill();
+            // 4. 한글 비눗방울 (난이도별 2/3/4개, 큼직하고 선명하게)
+            const hintActive = waitTimer >= diffCfg.hintDelay;
+            bubbles.forEach((b) => {
+              const { x, y, r } = getBubbleScreenPos(b, w, h);
+              const pulse = 1 + Math.sin(elapsed * 2.4 + b.phaseX) * 0.035;
+              ctx.save();
+              ctx.translate(x, y);
+              ctx.scale(pulse, pulse);
 
-            ctx.lineWidth = 4;
-            ctx.strokeStyle = '#1e293b';
-            ctx.stroke();
+              // 난이도별 시간 경과 후 정답 방울 황금 반짝이 힌트 링
+              if (b.isTarget && hintActive) {
+                ctx.strokeStyle = Math.floor(elapsed * 5) % 2 === 0 ? '#facc15' : '#fb923c';
+                ctx.lineWidth = 6;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath();
+                ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
 
-            // 픽셀 하이라이트
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(-r * 0.48, -r * 0.50, r * 0.24, r * 0.16);
+              const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+              g.addColorStop(0, 'rgba(255,255,255,0.92)');
+              g.addColorStop(0.55, b.tint + '88');
+              g.addColorStop(1, b.tint + 'dd');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(0, 0, r, 0, Math.PI * 2);
+              ctx.fill();
 
-            // 큰 자음 글자 (+ 쉬움 힌트 시 상단에 연결 그림 이모지 표시)
-            ctx.fillStyle = '#0f172a';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            if (b.isTarget && hintActive && diffCfg.showEmojiHint) {
-              ctx.font = `${Math.round(r * 0.52)}px sans-serif`;
-              ctx.fillText(b.item.emoji, 0, -r * 0.42);
-              ctx.font = `bold ${Math.round(r * 0.92)}px DungGeunMo, Jua, sans-serif`;
-              ctx.fillText(b.item.ch, 0, r * 0.22);
-            } else {
-              ctx.font = `bold ${Math.round(r * 1.05)}px DungGeunMo, Jua, sans-serif`;
-              ctx.fillText(b.item.ch, 0, 4);
-            }
-            ctx.restore();
-          });
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = '#1e293b';
+              ctx.stroke();
+
+              // 픽셀 하이라이트
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(-r * 0.48, -r * 0.50, r * 0.24, r * 0.16);
+
+              // 큰 자음 글자 (+ 쉬움 힌트 시 상단에 연결 그림 이모지 표시)
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              if (b.isTarget && hintActive && diffCfg.showEmojiHint) {
+                ctx.font = `${Math.round(r * 0.52)}px sans-serif`;
+                ctx.fillText(b.item.emoji, 0, -r * 0.42);
+                ctx.font = `bold ${Math.round(r * 0.92)}px DungGeunMo, Jua, sans-serif`;
+                ctx.fillText(b.item.ch, 0, r * 0.22);
+              } else {
+                ctx.font = `bold ${Math.round(r * 1.05)}px DungGeunMo, Jua, sans-serif`;
+                ctx.fillText(b.item.ch, 0, 4);
+              }
+              ctx.restore();
+            });
+          }
 
           // 5. 정답 축하 그림 팝업
           if (celebrateItem && celebrateTimer > 0) {
@@ -5048,15 +5388,15 @@
         title: '2. 과일 싹둑 닌자',
         icon: '🍉',
         unlocked: true,
-        description: '날아오는 과일을 칼로 싹둑 잘라요!',
+        description: '날아오는 과일을 싹둑 잘라요!',
         createInstance: createFruitSliceGame
       },
       {
         id: 'bubblePop',
-        title: '3. 한글 비눗방울 팡팡',
+        title: '3. 비눗방울 팡팡',
         icon: '🫧',
         unlocked: true,
-        description: 'ㄱ~ㅎ 글자 방울을 천천히 찾아요!',
+        description: '자유 팡팡 & 한글 ㄱ~ㅎ 방울 놀이!',
         createInstance: createHangulBubbleGame
       },
       {
@@ -5090,12 +5430,24 @@
     const calibCountdown = document.getElementById('calibCountdown');
     const hudSpeechBubble = document.getElementById('hudSpeechBubble');
 
+    const STORAGE_KEY = 'hayoon_arcade_state_v1';
+    const STAMP_ICONS = ['⭐', '🌟', '🏅', '🎉', '👑'];
+    const getTodayKey = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
     const engine = {
       childName: '하윤',
       childHeightCm: 95,
       displayMode: 'character', // 'character' | 'camera'
       selectedCharacter: 'rabbit', // 'rabbit' | 'crocodile' | 'bear'
       hangulDifficulty: 'easy', // 'easy' | 'normal' | 'challenge'
+      restInterval: 3, // 3판마다 휴식 알림 (0이면 끄기)
+      sessionGamesPlayed: 0,
+      highScores: { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0 },
+      dailyStamps: { date: getTodayKey(), count: 0 },
+      wakeLockSentinel: null,
       calibration: { shoulderWidth: 0.18, headY: 0.25, bodyCenterX: 0.5, bodyHeightRatio: 0.62 },
       audio: new AudioEngine(),
       camera: new CameraPoseEngine(videoEl),
@@ -5107,6 +5459,76 @@
       calibGreenSec: 0,
       lastCountdownInt: 4,
       speechTimer: null,
+
+      saveState() {
+        try {
+          const payload = {
+            childName: this.childName,
+            childHeightCm: this.childHeightCm,
+            displayMode: this.displayMode,
+            selectedCharacter: this.selectedCharacter,
+            hangulDifficulty: this.hangulDifficulty,
+            selectedVoiceName: this.audio.selectedVoiceName,
+            aiVoiceOnly: this.audio.aiVoiceOnly,
+            speechRate: this.audio.speechRate,
+            bgmEnabled: this.audio.bgmEnabled,
+            ttsEnabled: this.audio.ttsEnabled,
+            restInterval: this.restInterval,
+            highScores: this.highScores,
+            dailyStamps: this.dailyStamps
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {}
+      },
+
+      loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const s = JSON.parse(raw);
+          if (typeof s.childName === 'string' && s.childName.trim()) this.childName = s.childName.trim();
+          if (typeof s.childHeightCm === 'number') this.childHeightCm = Math.max(60, Math.min(160, s.childHeightCm));
+          if (s.displayMode === 'character' || s.displayMode === 'camera') this.displayMode = s.displayMode;
+          if (['rabbit', 'crocodile', 'bear'].includes(s.selectedCharacter)) this.selectedCharacter = s.selectedCharacter;
+          if (['free', 'easy', 'normal', 'challenge'].includes(s.hangulDifficulty)) this.hangulDifficulty = s.hangulDifficulty;
+          if (typeof s.selectedVoiceName === 'string') this.audio.selectedVoiceName = s.selectedVoiceName;
+          if (typeof s.aiVoiceOnly === 'boolean') this.audio.aiVoiceOnly = s.aiVoiceOnly;
+          if (typeof s.speechRate === 'number') this.audio.speechRate = s.speechRate;
+          if (typeof s.bgmEnabled === 'boolean') this.audio.bgmEnabled = s.bgmEnabled;
+          if (typeof s.ttsEnabled === 'boolean') this.audio.ttsEnabled = s.ttsEnabled;
+          if ([0, 3, 5].includes(s.restInterval)) this.restInterval = s.restInterval;
+          if (s.highScores && typeof s.highScores === 'object') {
+            this.highScores = { ...this.highScores, ...s.highScores };
+          }
+          if (s.dailyStamps && s.dailyStamps.date === getTodayKey()) {
+            this.dailyStamps = { date: s.dailyStamps.date, count: Math.max(0, Number(s.dailyStamps.count) || 0) };
+          } else {
+            this.dailyStamps = { date: getTodayKey(), count: 0 };
+          }
+        } catch (e) {}
+      },
+
+      async requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator && !this.wakeLockSentinel) {
+            this.wakeLockSentinel = await navigator.wakeLock.request('screen');
+            this.wakeLockSentinel.addEventListener('release', () => {
+              this.wakeLockSentinel = null;
+            });
+          }
+        } catch (e) {}
+      },
+
+      async releaseWakeLock() {
+        try {
+          if (this.wakeLockSentinel) {
+            await this.wakeLockSentinel.release();
+            this.wakeLockSentinel = null;
+          }
+        } catch (e) {
+          this.wakeLockSentinel = null;
+        }
+      },
 
       ui: {
         setHud({ stage, score, hearts, heartsText }) {
@@ -5133,16 +5555,54 @@
         const dodgedEl = document.getElementById('resultDodged');
         dodgedEl.textContent = dodgedCount;
         if (dodgedEl.previousSibling && dodgedEl.previousSibling.nodeType === Node.TEXT_NODE) {
-          dodgedEl.previousSibling.textContent = this.selectedGameDef && this.selectedGameDef.id === 'handleRacing'
+          const gidLabel = this.selectedGameDef ? this.selectedGameDef.id : '';
+          dodgedEl.previousSibling.textContent = gidLabel === 'handleRacing'
             ? '추월한 차: '
-            : '피한 돌: ';
+            : gidLabel === 'bubblePop'
+              ? (this.hangulDifficulty === 'free' ? '터뜨린 방울: ' : '찾은 한글: ')
+              : '피한 돌: ';
         }
         document.getElementById('resultCombo').textContent = maxCombo;
         document.getElementById('resultStars').textContent = score >= 150 ? '⭐⭐⭐' : score >= 70 ? '⭐⭐' : '⭐';
+
+        // 최고 점수 & 오늘의 칭찬 도장 저장
+        const gid = this.selectedGameDef ? this.selectedGameDef.id : null;
+        const prevBest = gid ? (this.highScores[gid] || 0) : 0;
+        const isNewRecord = Boolean(gid && score > prevBest && score > 0);
+        if (isNewRecord) this.highScores[gid] = score;
+        document.getElementById('resultNewRecord').classList.toggle('hidden', !isNewRecord);
+
+        const today = getTodayKey();
+        if (this.dailyStamps.date !== today) this.dailyStamps = { date: today, count: 0 };
+        this.dailyStamps.count += 1;
+        this.sessionGamesPlayed += 1;
+        this.saveState();
+        renderDailyStamps();
+        renderHubCards();
+
+        const stampNotice = document.getElementById('resultStampNotice');
+        stampNotice.textContent = `⭐ 오늘의 칭찬 도장 +1! (오늘 총 ${this.dailyStamps.count}판 완료)`;
+
+        // 휴식 알림 체크 (기본 3판마다)
+        const restBox = document.getElementById('restReminderBox');
+        const showRest = this.restInterval > 0 && this.sessionGamesPlayed > 0 && (this.sessionGamesPlayed % this.restInterval === 0);
+        if (showRest) {
+          document.getElementById('restReminderText').textContent = `💧 벌써 ${this.sessionGamesPlayed}판이나 신나게 놀았어요! 물 한 모금 마시고 잠깐 쉴까요?`;
+          restBox.classList.remove('hidden');
+        } else {
+          restBox.classList.add('hidden');
+        }
+
         resultModal.classList.remove('hidden');
         this.audio.speak(customSpeech || `우와! ${subj} 정말 잘했어! 최고야!`, { priority: true, audioKey });
       }
     };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (engine.mode === 'calibration' || engine.mode === 'playing')) {
+        engine.requestWakeLock();
+      }
+    });
 
     engine.audio.childNameProvider = () => engine.childName;
 
@@ -5192,21 +5652,81 @@
       if (e.buttons > 0 || e.pointerType === 'touch') updatePointer(e);
     });
 
-    // 허브 카드 렌더링
+    // 오늘의 칭찬 도장판 & 상단 요약 칩 렌더링
+    function renderDailyStamps() {
+      const today = getTodayKey();
+      if (engine.dailyStamps.date !== today) {
+        engine.dailyStamps = { date: today, count: 0 };
+      }
+      const count = engine.dailyStamps.count;
+      const slotsEl = document.getElementById('stampSlots');
+      if (slotsEl) {
+        slotsEl.innerHTML = '';
+        for (let i = 0; i < 5; i++) {
+          const filled = i < count;
+          const slot = document.createElement('span');
+          slot.className = filled
+            ? 'inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-300 border-2 border-slate-800 text-base sm:text-lg shadow-sm'
+            : 'inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white/80 border-2 border-dashed border-slate-400 text-xs text-slate-400';
+          slot.textContent = filled ? STAMP_ICONS[i] : (i + 1);
+          slotsEl.appendChild(slot);
+        }
+      }
+      const badgeEl = document.getElementById('stampCountBadge');
+      if (badgeEl) {
+        badgeEl.textContent = count >= 5 ? `🎉 ${count}판 완료!` : `${count} / 5`;
+      }
+    }
+
+    function updateHubSummaryPill() {
+      const pill = document.getElementById('hubSummaryPill');
+      if (!pill) return;
+      const charEmoji = engine.selectedCharacter === 'rabbit' ? '🐰' : engine.selectedCharacter === 'crocodile' ? '🐊' : '🐻';
+      const modeText = engine.displayMode === 'character' ? '🎭 캐릭터' : '📷 카메라';
+      pill.textContent = `${charEmoji} ${engine.childName} · ${modeText}`;
+    }
+
+    // 허브 카드 렌더링 (게임별 최고 점수 배지 + 깔끔한 줄바꿈)
     function renderHubCards() {
       gamesGrid.innerHTML = '';
       GAMES.forEach((g) => {
+        const best = engine.highScores[g.id] || 0;
         const card = document.createElement('div');
-        card.className = `pixel-box rounded-xl p-3 sm:p-4 flex flex-col items-center justify-between text-center ${g.unlocked ? 'bg-white' : 'bg-slate-200/90 opacity-75'}`;
+        card.className = `pixel-box rounded-xl p-3.5 sm:p-5 flex flex-col items-center justify-between text-center ${g.unlocked ? 'bg-white' : 'bg-slate-200/90 opacity-75'}`;
+        const levelPickerHtml = g.id === 'bubblePop'
+          ? `<div class="flex flex-wrap justify-center gap-1 mb-2 w-full">
+              ${[
+                { k: 'free', t: '자유' },
+                { k: 'easy', t: '쉬움' },
+                { k: 'normal', t: '보통' },
+                { k: 'challenge', t: '도전' }
+              ].map(lv => `<button type="button" data-card-diff="${lv.k}" class="px-2 py-0.5 rounded-md border-2 border-slate-800 text-[11px] sm:text-xs font-bold ${engine.hangulDifficulty === lv.k ? 'bg-sky-300 text-slate-900' : 'bg-slate-100 text-slate-700'}">${lv.t}</button>`).join('')}
+            </div>`
+          : '';
         card.innerHTML = `
+          <div class="w-full flex items-center justify-end min-h-[22px] mb-1">
+            ${best > 0 ? `<span class="text-[11px] sm:text-xs px-2 py-0.5 rounded-md bg-amber-100 border-2 border-slate-800 text-amber-900 font-bold">🏆 ${best}</span>` : ''}
+          </div>
           <div class="text-4xl sm:text-5xl mb-2">${g.icon}</div>
-          <div class="text-base sm:text-xl text-slate-900 mb-1">${g.title}</div>
-          <div class="text-xs sm:text-sm text-slate-600 mb-3">${g.description}</div>
+          <div class="text-base sm:text-xl text-slate-900 mb-1 keep-all">${g.title}</div>
+          <div class="text-xs sm:text-sm text-slate-600 mb-2.5 keep-all leading-snug">${g.description}</div>
+          ${levelPickerHtml}
           ${g.unlocked
-            ? `<button type="button" class="start-card-btn pixel-btn w-full bg-emerald-400 hover:bg-emerald-300 text-slate-900 py-2 rounded-lg text-sm sm:text-lg font-bold">▶ START</button>`
+            ? `<button type="button" class="start-card-btn pixel-btn w-full bg-emerald-400 hover:bg-emerald-300 text-slate-900 py-2.5 rounded-lg text-sm sm:text-lg font-bold">▶ START</button>`
             : `<div class="w-full py-2 rounded-lg bg-slate-300 border-2 border-slate-500 text-slate-600 text-xs sm:text-sm">🔒 준비 중</div>`
           }
         `;
+        if (g.id === 'bubblePop') {
+          card.querySelectorAll('[data-card-diff]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              engine.hangulDifficulty = btn.dataset.cardDiff;
+              syncHangulDiffUI();
+              engine.saveState();
+              renderHubCards();
+            });
+          });
+        }
         if (g.unlocked) {
           card.querySelector('.start-card-btn').addEventListener('click', () => startCalibrationFlow(g));
         }
@@ -5218,6 +5738,8 @@
       engine.childName = (childNameInput.value || '하윤').trim();
       engine.childHeightCm = Math.max(60, Math.min(160, parseInt(childHeightInput.value, 10) || 95));
       hubTitle.textContent = `★ ${getSubject(engine.childName)}의 16비트 모션 오락실 ★`;
+      updateHubSummaryPill();
+      engine.saveState();
     }
     childNameInput.addEventListener('input', updateChildMeta);
     childHeightInput.addEventListener('change', updateChildMeta);
@@ -5225,6 +5747,7 @@
     async function startCalibrationFlow(gameDef) {
       updateChildMeta();
       engine.audio.unlock();
+      engine.requestWakeLock();
       engine.selectedGameDef = gameDef;
       engine.mode = 'calibration';
       engine.calibGreenSec = 0;
@@ -5258,6 +5781,7 @@
     function beginSelectedGame() {
       if (!engine.selectedGameDef) return;
       engine.mode = 'playing';
+      engine.requestWakeLock();
       calibrationUI.classList.add('hidden');
       resultModal.classList.add('hidden');
       gameHUD.classList.remove('hidden');
@@ -5268,6 +5792,7 @@
 
     function returnToHub() {
       engine.mode = 'hub';
+      engine.releaseWakeLock();
       if (engine.activeGame) {
         engine.activeGame.stop();
         engine.activeGame = null;
@@ -5387,11 +5912,70 @@
       }
     }
 
+    // 저장된 설정 복원 후 UI 동기화
+    engine.loadState();
+    childNameInput.value = engine.childName;
+    childHeightInput.value = engine.childHeightCm;
+
+    // 부모 설정 모달 열기/닫기
+    const parentSettingsModal = document.getElementById('parentSettingsModal');
+    const openSettingsModal = () => parentSettingsModal.classList.remove('hidden');
+    const closeSettingsModal = () => {
+      updateChildMeta();
+      parentSettingsModal.classList.add('hidden');
+    };
+    document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+    document.getElementById('closeSettingsTopBtn').addEventListener('click', closeSettingsModal);
+    document.getElementById('closeSettingsBottomBtn').addEventListener('click', closeSettingsModal);
+    parentSettingsModal.addEventListener('click', (e) => {
+      if (e.target === parentSettingsModal) closeSettingsModal();
+    });
+
+    // AI 성우 톤 통일 토글 & 휴식 알림 주기 바인딩
+    const aiVoiceOnlyToggle = document.getElementById('aiVoiceOnlyToggle');
+    aiVoiceOnlyToggle.checked = engine.audio.aiVoiceOnly;
+    aiVoiceOnlyToggle.addEventListener('change', () => {
+      engine.audio.aiVoiceOnly = aiVoiceOnlyToggle.checked;
+      engine.saveState();
+    });
+
+    const restIntervalSelect = document.getElementById('restIntervalSelect');
+    restIntervalSelect.value = String(engine.restInterval);
+    restIntervalSelect.addEventListener('change', () => {
+      engine.restInterval = parseInt(restIntervalSelect.value, 10) || 0;
+      engine.saveState();
+    });
+
+    // 기록 초기화 버튼
+    document.getElementById('resetProgressBtn').addEventListener('click', () => {
+      if (!confirm('최고 점수와 오늘의 칭찬 도장 기록을 초기화할까요?')) return;
+      engine.highScores = { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0 };
+      engine.dailyStamps = { date: getTodayKey(), count: 0 };
+      engine.sessionGamesPlayed = 0;
+      engine.saveState();
+      renderDailyStamps();
+      renderHubCards();
+    });
+
+    // 허브 빠른 인사 버튼 (iOS Safari 소리 켜기용)
+    document.getElementById('hubSoundQuickBtn').addEventListener('click', () => {
+      engine.audio.unlock({ skipTtsWarmup: true });
+      engine.audio.playSfx('star');
+      const voc = getVocative(engine.childName);
+      engine.audio.speak(`안녕 ${voc}! 오늘 신나게 16비트 오락실 놀이를 해볼까?`, { priority: true, audioKey: 'welcome' });
+    });
+
+    // 휴식 알림 "물 마시고 쉴게요" 버튼
+    document.getElementById('restBreakBtn').addEventListener('click', () => {
+      returnToHub();
+      hubTipText.innerHTML = '💧 <b>물 한 모금 마시고 눈을 잠깐 쉬어요!</b> 조금 있다가 또 신나게 놀아요 😊';
+    });
+
     // 목소리 목록 동기화 (AI 성우 MP3 기본 + 브라우저 내장 음성 선택)
     const voiceSelect = document.getElementById('voiceSelect');
     function populateVoiceSelect() {
       const koVoices = engine.audio.getKoreanVoices();
-      const prev = voiceSelect.value || 'ai_mp3';
+      const prev = engine.audio.selectedVoiceName || voiceSelect.value || 'ai_mp3';
       voiceSelect.innerHTML = '';
 
       const mp3Opt = document.createElement('option');
@@ -5425,11 +6009,15 @@
     }
     voiceSelect.addEventListener('change', () => {
       engine.audio.selectedVoiceName = voiceSelect.value;
+      engine.saveState();
     });
 
     const speechRateSelect = document.getElementById('speechRateSelect');
+    speechRateSelect.value = String(engine.audio.speechRate.toFixed ? engine.audio.speechRate.toFixed(2) : engine.audio.speechRate);
+    if (!speechRateSelect.value) speechRateSelect.value = '1.15';
     speechRateSelect.addEventListener('change', () => {
       engine.audio.speechRate = parseFloat(speechRateSelect.value) || 1.15;
+      engine.saveState();
     });
     engine.audio.speechRate = parseFloat(speechRateSelect.value) || 1.15;
     populateVoiceSelect();
@@ -5542,14 +6130,20 @@
     modeCharacterBtn.addEventListener('click', () => {
       engine.displayMode = 'character';
       syncDisplayModeUI();
+      updateHubSummaryPill();
+      engine.saveState();
     });
     modeCameraBtn.addEventListener('click', () => {
       engine.displayMode = 'camera';
       syncDisplayModeUI();
+      updateHubSummaryPill();
+      engine.saveState();
     });
     const toggleDisplayMode = () => {
       engine.displayMode = engine.displayMode === 'character' ? 'camera' : 'character';
       syncDisplayModeUI();
+      updateHubSummaryPill();
+      engine.saveState();
     };
     hudViewModeBtn.addEventListener('click', toggleDisplayMode);
     calibViewModeBtn.addEventListener('click', toggleDisplayMode);
@@ -5560,6 +6154,8 @@
         engine.displayMode = 'character';
         syncCharacterUI();
         syncDisplayModeUI();
+        updateHubSummaryPill();
+        engine.saveState();
       });
     });
 
@@ -5575,16 +6171,18 @@
       btn.addEventListener('click', () => {
         engine.hangulDifficulty = btn.dataset.diff;
         syncHangulDiffUI();
+        engine.saveState();
       });
     });
 
-    // 인게임 상단 난이도 배지(#hudHearts) 클릭 시 한글 게임 난이도 즉시 순환 변경
+    // 인게임 상단 난이도 배지(#hudHearts) 클릭 시 비눗방울 모드/난이도 즉시 순환 변경
     document.getElementById('hudHearts').addEventListener('click', () => {
       if (engine.mode !== 'playing' || !engine.activeGame || typeof engine.activeGame.setDifficulty !== 'function') return;
-      const order = ['easy', 'normal', 'challenge'];
+      const order = ['free', 'easy', 'normal', 'challenge'];
       const nextDiff = order[(order.indexOf(engine.hangulDifficulty) + 1) % order.length];
       engine.activeGame.setDifficulty(nextDiff);
       syncHangulDiffUI();
+      renderHubCards();
     });
 
     syncDisplayModeUI();
@@ -5620,16 +6218,20 @@
     });
 
     const bgmToggleBtn = document.getElementById('bgmToggleBtn');
+    bgmToggleBtn.textContent = engine.audio.bgmEnabled ? '🎵 BGM ON' : '🔇 BGM OFF';
     bgmToggleBtn.addEventListener('click', () => {
       engine.audio.bgmEnabled = !engine.audio.bgmEnabled;
       bgmToggleBtn.textContent = engine.audio.bgmEnabled ? '🎵 BGM ON' : '🔇 BGM OFF';
+      engine.saveState();
     });
 
     const ttsToggleBtn = document.getElementById('ttsToggleBtn');
+    ttsToggleBtn.textContent = engine.audio.ttsEnabled ? '🗣️ 음성 ON' : '🔇 음성 OFF';
     ttsToggleBtn.addEventListener('click', () => {
       engine.audio.ttsEnabled = !engine.audio.ttsEnabled;
       ttsToggleBtn.textContent = engine.audio.ttsEnabled ? '🗣️ 음성 ON' : '🔇 음성 OFF';
       if (!engine.audio.ttsEnabled) engine.audio.cancelTts();
+      engine.saveState();
     });
 
     // 첫 터치 시 iOS Safari 오디오/TTS 자동 잠금 해제
@@ -5637,6 +6239,7 @@
 
     // 초기화
     updateChildMeta();
+    renderDailyStamps();
     renderHubCards();
   </script>
 </body>

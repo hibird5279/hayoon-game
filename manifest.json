@@ -1,0 +1,25 @@
+{
+  "name": "하윤이의 16비트 모션 오락실",
+  "short_name": "모션 오락실",
+  "description": "아이와 함께 몸을 움직이며 노는 16비트 레트로 모션 오락실",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#5cb8ff",
+  "theme_color": "#38bdf8",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
