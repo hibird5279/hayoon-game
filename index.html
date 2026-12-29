@@ -233,8 +233,8 @@
         </div>
       </div>
 
-      <!-- 확장형 게임 카드 그리드 (6개 게임: 모바일 2x3 / PC·TV 3x2 균형 배치) -->
-      <div id="gamesGrid" class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4"></div>
+      <!-- 확장형 게임 카드 그리드 (8개 게임: 모바일 2x4 / PC·TV 4x2 대칭 배치) -->
+      <div id="gamesGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4"></div>
 
       <p id="hubTipText" class="text-center text-xs sm:text-sm text-slate-800 bg-white/85 rounded-lg py-1.5 px-4 mt-5 mx-auto keep-all">
         💡 이름·캐릭터·목소리 변경은 우측 상단 <b>[⚙️ 부모 설정]</b>에서 할 수 있어요!
@@ -7157,6 +7157,8 @@
       let hangulSeqIdx = 0;
       let planeX = 0.5;
       let tilt = 0;
+      let smoothWingAngle = 0; // 제자리 양팔 날개 기울기 (rad, 음수=왼쪽, 양수=오른쪽)
+      let wingsDetected = false;
 
       let islands = [
         { x: 0.16, y: 0.20, rx: 82, ry: 50 },
@@ -7447,7 +7449,7 @@
           updateHud();
 
           const voc = getVocative(engine.childName);
-          engine.audio.speak(`${voc}! 비행기 날개를 펴고 한글 버블을 모아봐! 빨간 구름은 슝슝 피해! 출발!`, {
+          engine.audio.speak(`${voc}! 제자리에서 양팔을 비행기 날개처럼 펴고 좌우로 기울여봐! 출발!`, {
             priority: true,
             audioKey: 'plane_start'
           });
@@ -7483,18 +7485,40 @@
             }
           });
 
+          // 2번 조종 방식: 제자리 양팔 비행기 날개 기울이기 (터치 모드에서는 터치 X 추종)
           const body = engine.camera.getTrackedBody(w, h);
-          let targetX = planeX;
-          if (body.detected) {
-            targetX = body.centerX;
-            if (!engine.camera.touchMode && body.leftHand && body.rightHand) {
-              const armTilt = (body.rightHand.y - body.leftHand.y) * 0.35;
-              targetX = Math.max(0.11, Math.min(0.89, targetX + armTilt));
+          if (engine.camera.touchMode) {
+            wingsDetected = false;
+            const targetX = body.detected ? body.centerX : planeX;
+            const dxNorm = targetX - planeX;
+            planeX = Math.max(0.11, Math.min(0.89, planeX + dxNorm * Math.min(1, dt * 8.5)));
+            tilt = Math.max(-1, Math.min(1, dxNorm * 10));
+            smoothWingAngle += (tilt * 0.45 - smoothWingAngle) * Math.min(1, dt * 10);
+          } else if (body.detected && body.leftHand && body.rightHand) {
+            wingsDetected = true;
+            const hA = { x: body.leftHand.x * w, y: body.leftHand.y * h };
+            const hB = { x: body.rightHand.x * w, y: body.rightHand.y * h };
+            const leftH = hA.x <= hB.x ? hA : hB;
+            const rightH = hA.x <= hB.x ? hB : hA;
+            const dxPx = Math.max(36, rightH.x - leftH.x);
+            const dyPx = rightH.y - leftH.y;
+            // 왼쪽으로 날개 기울이면(왼손↓, 오른손↑) dyPx < 0 → 음수 각도 → 왼쪽으로 이동!
+            const rawAngle = Math.atan2(dyPx, dxPx);
+            smoothWingAngle += (rawAngle - smoothWingAngle) * Math.min(1, dt * 11);
+
+            const deadzone = 0.09; // 약 5도 이내는 수평 직진
+            let steerPower = 0;
+            if (Math.abs(smoothWingAngle) > deadzone) {
+              const sign = smoothWingAngle > 0 ? 1 : -1;
+              steerPower = sign * Math.min(1, (Math.abs(smoothWingAngle) - deadzone) / 0.36);
             }
+            planeX = Math.max(0.11, Math.min(0.89, planeX + steerPower * 0.72 * dt));
+            tilt += (steerPower - tilt) * Math.min(1, dt * 10);
+          } else {
+            wingsDetected = false;
+            smoothWingAngle += (0 - smoothWingAngle) * Math.min(1, dt * 6);
+            tilt += (0 - tilt) * Math.min(1, dt * 8);
           }
-          const dxNorm = targetX - planeX;
-          planeX = Math.max(0.11, Math.min(0.89, planeX + dxNorm * Math.min(1, dt * 8.5)));
-          tilt = Math.max(-1, Math.min(1, dxNorm * 10));
 
           const px = planeX * w;
           const py = h * 0.75;
@@ -7563,8 +7587,10 @@
                 continue;
               }
             } else if (invulnTimer <= 0 && boostTimer <= 0) {
-              const hitR = 46 * planeScale;
-              if (dist < hitR) {
+              // 🔴 장애물 판정: 날개는 전혀 안 부딪히고 오직 비행기 중앙 몸통(동체)만 판정!
+              const hitHalfW = 24 * planeScale;
+              const hitHalfH = 48 * planeScale;
+              if (Math.abs(ix - px) < hitHalfW && Math.abs(iy - py) < hitHalfH) {
                 items.splice(i, 1);
                 combo = 0;
                 invulnTimer = 2.0;
@@ -7660,9 +7686,1124 @@
             ctx.fillStyle = ft.color;
             ctx.fillText(ft.text, ft.x, ft.y);
           });
+
+          // 우측 하단 실시간 양팔 날개 기울기 인디케이터
+          const gw = 118;
+          const gh = 62;
+          const gx = w - gw - 16;
+          const gy = h - gh - 18;
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+          ctx.fillRect(gx, gy, gw, gh);
+          ctx.strokeStyle = wingsDetected ? '#4ade80' : '#fde047';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(gx, gy, gw, gh);
+          ctx.save();
+          ctx.translate(gx + gw * 0.5, gy + 24);
+          ctx.rotate(Math.max(-0.55, Math.min(0.55, smoothWingAngle)));
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-34, 0);
+          ctx.lineTo(34, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          ctx.font = 'bold 11px DungGeunMo, Jua, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = wingsDetected ? '#86efac' : '#fde047';
+          ctx.fillText(
+            engine.camera.touchMode ? '👆 터치 이동' : (wingsDetected ? '✈️ 양팔 기울기 ON' : '양팔을 펼쳐요!'),
+            gx + gw * 0.5,
+            gy + 52
+          );
+          ctx.restore();
         },
 
         stop() {
+          engine.audio.stopBgm();
+        }
+      };
+    }
+
+    /* -----------------------------------------------------------
+     * 4-7. 미니게임 7: 통통 풍선 지키기 (풍선 떨어뜨리지 않기 · TV 중앙 안전 무대)
+     * ----------------------------------------------------------- */
+    function createBalloonKeepUpGame(engine) {
+      let stage = 1;
+      let score = 0;
+      let hearts = 3;
+      let bounceCount = 0;
+      let combo = 0;
+      let maxCombo = 0;
+      let elapsed = 0;
+      let windTimer = 6.5;
+      let windActiveTimer = 0;
+      let windDir = 1; // -1 왼쪽바람, +1 오른쪽바람
+      let feverTimer = 0; // 10연속 톡톡 시 5초 트램펄린 파티 피버!
+      let puppyMood = 'idle';
+      let puppyTimer = 0;
+      let balloons = [];
+      let skyStars = [];
+      let skyStarTimer = 2.5;
+      let particles = [];
+      let floatTexts = [];
+
+      const BALLOON_CHARS = ['가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하'];
+      const BALLOON_COLORS = ['#fb7185', '#38bdf8', '#a78bfa', '#4ade80', '#fb923c'];
+
+      const getPlayZone = (w, h) => {
+        const isWide = w > h * 1.12;
+        const zoneW = isWide ? Math.min(w * 0.58, 760) : Math.min(w * 0.88, 460);
+        const left = Math.round((w - zoneW) * 0.5);
+        return { left, right: left + zoneW, width: zoneW, isWide };
+      };
+
+      const updateHud = () => {
+        engine.ui.setHud({ stage, score, hearts });
+      };
+
+      const spawnParticles = (x, y, color, count = 14) => {
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+          const sp = 70 + Math.random() * 155;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 35,
+            size: 6 + Math.random() * 5,
+            color: i % 2 === 0 ? '#ffffff' : color,
+            life: 0.62
+          });
+        }
+      };
+
+      const spawnBalloon = (w, h, forceKind = null) => {
+        const zone = getPlayZone(w, h);
+        const rPick = Math.random();
+        const kind = forceKind || (rPick < 0.16 ? 'gold' : (rPick < 0.30 ? 'rainbow' : 'normal'));
+        const baseR = Math.max(34, Math.min(54, Math.round(h * 0.068)));
+        const r = kind === 'rainbow' ? Math.round(baseR * 1.18) : baseR;
+        const pad = r + 24;
+        const x = zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2);
+        const y = Math.max(100, h * 0.22);
+        balloons.push({
+          kind,
+          x, y,
+          vx: (Math.random() - 0.5) * 65,
+          vy: 25,
+          r,
+          color: kind === 'gold' ? '#facc15' : (kind === 'rainbow' ? '#f472b6' : BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)]),
+          label: kind === 'gold' ? '⭐' : (kind === 'rainbow' ? '🌈' : BALLOON_CHARS[Math.floor(Math.random() * BALLOON_CHARS.length)]),
+          squash: 0,
+          hitCooldown: 0,
+          swayPhase: Math.random() * Math.PI * 2
+        });
+      };
+
+      const bounceBalloon = (b, sourceX, h) => {
+        if (b.hitCooldown > 0) return;
+        b.hitCooldown = 0.24;
+        b.squash = 1.0;
+        const lift = b.kind === 'rainbow' ? -Math.max(250, h * 0.44) : -Math.max(290, h * 0.50);
+        b.vy = lift;
+        const pushX = Math.max(-140, Math.min(140, (b.x - sourceX) * 2.4));
+        b.vx = pushX + (Math.random() - 0.5) * 35;
+
+        bounceCount++;
+        combo++;
+        if (combo > maxCombo) maxCombo = combo;
+        const pts = b.kind === 'gold' ? 50 : (b.kind === 'rainbow' ? 40 : 20);
+        score += pts;
+        puppyMood = 'cheer';
+        puppyTimer = 0.9;
+        engine.audio.playSfx(b.kind === 'gold' ? 'star' : 'boing');
+        spawnParticles(b.x, b.y, b.color, b.kind === 'gold' ? 18 : 12);
+        floatTexts.push({
+          x: b.x,
+          y: b.y - b.r * 0.6,
+          text: b.kind === 'gold' ? `⭐ +${pts}` : (b.kind === 'rainbow' ? `🌈 모두 둥실! +${pts}` : `통! +${pts}`),
+          color: b.kind === 'gold' ? '#fde047' : '#ffffff',
+          life: 0.95
+        });
+
+        // 무지개 왕풍선은 화면의 다른 풍선들도 함께 둥실 올려주는 도우미!
+        if (b.kind === 'rainbow') {
+          balloons.forEach((other) => {
+            if (other !== b) {
+              other.vy = Math.min(other.vy, -Math.max(210, h * 0.36));
+              other.squash = 0.7;
+            }
+          });
+        }
+
+        // 10연속 톡톡 시 5초 트램펄린 파티 피버 발동!
+        if (combo > 0 && combo % 10 === 0 && feverTimer <= 0) {
+          feverTimer = 5.5;
+          engine.audio.playSfx('fever');
+          floatTexts.push({ x: b.x, y: h * 0.34, text: '🎉 트램펄린 파티 피버! 🎉', color: '#fde047', life: 1.7 });
+        }
+        updateHud();
+      };
+
+      const drawBalloon = (ctx, b) => {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        const sx = 1 + b.squash * 0.22;
+        const sy = 1 - b.squash * 0.18;
+        ctx.scale(sx, sy);
+
+        // 풍선 꼬리 실
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, b.r * 1.08);
+        ctx.quadraticCurveTo(Math.sin(elapsed * 5 + b.swayPhase) * 10, b.r * 1.45, 0, b.r * 1.8);
+        ctx.stroke();
+
+        // 매듭
+        ctx.fillStyle = b.color;
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-6, b.r * 1.02);
+        ctx.lineTo(6, b.r * 1.02);
+        ctx.lineTo(0, b.r * 1.18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 본체 (무지개 풍선은 컬러 순환)
+        const fillCol = b.kind === 'rainbow'
+          ? `hsl(${(elapsed * 160 + b.swayPhase * 40) % 360}, 92%, 68%)`
+          : b.color;
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.r * 0.94, b.r * 1.08, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#1e293b';
+        ctx.stroke();
+
+        // 16비트 픽셀 광택
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillRect(-b.r * 0.45, -b.r * 0.55, b.r * 0.24, b.r * 0.22);
+
+        // 풍선 위 한글 글자 / 아이콘
+        ctx.fillStyle = b.kind === 'gold' ? '#1e293b' : '#ffffff';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `bold ${Math.round(b.r * 0.85)}px DungGeunMo, Jua, sans-serif`;
+        if (b.kind === 'normal') {
+          ctx.strokeText(b.label, 0, 2);
+          ctx.fillText(b.label, 0, 2);
+        } else {
+          ctx.fillText(b.label, 0, 2);
+        }
+        ctx.restore();
+      };
+
+      return {
+        start() {
+          stage = 1;
+          score = 0;
+          hearts = 3;
+          bounceCount = 0;
+          combo = 0;
+          maxCombo = 0;
+          elapsed = 0;
+          windTimer = 7.0;
+          windActiveTimer = 0;
+          feverTimer = 0;
+          balloons = [];
+          skyStars = [];
+          skyStarTimer = 2.2;
+          particles = [];
+          floatTexts = [];
+          engine.audio.setTempoByStage(1);
+          engine.audio.startBgm();
+          updateHud();
+
+          const voc = getVocative(engine.childName);
+          engine.audio.speak(`${voc}, 풍선이 바닥에 떨어지지 않게 손으로 톡톡 올려줘! 시작!`, { priority: true });
+        },
+
+        onPointerDown(px, py, w, h) {
+          for (let i = balloons.length - 1; i >= 0; i--) {
+            const b = balloons[i];
+            if (Math.hypot(b.x - px, b.y - py) <= b.r + 30) {
+              bounceBalloon(b, px, h);
+              return;
+            }
+          }
+        },
+
+        update(dt, w, h) {
+          elapsed += dt;
+          if (feverTimer > 0) feverTimer = Math.max(0, feverTimer - dt);
+          if (puppyTimer > 0) {
+            puppyTimer -= dt;
+            if (puppyTimer <= 0) puppyMood = 'idle';
+          }
+
+          // 단계별 풍선 개수 증가 (1개 → 15초 후 2개 → 35초 후 3개)
+          const targetBalloonCount = elapsed >= 35 ? 3 : (elapsed >= 15 ? 2 : 1);
+          const newStage = Math.min(5, 1 + Math.floor(elapsed / 18));
+          if (newStage !== stage) {
+            stage = newStage;
+            engine.audio.setTempoByStage(stage);
+            updateHud();
+          }
+
+          if (balloons.length < targetBalloonCount) {
+            spawnBalloon(w, h, balloons.length === 0 ? 'normal' : null);
+          }
+
+          // 산들바람 이벤트 (#4)
+          if (windActiveTimer > 0) {
+            windActiveTimer = Math.max(0, windActiveTimer - dt);
+          } else {
+            windTimer -= dt;
+            if (windTimer <= 0) {
+              windDir = Math.random() < 0.5 ? -1 : 1;
+              windActiveTimer = 3.2;
+              windTimer = 8.5 + Math.random() * 4.0;
+            }
+          }
+
+          const layout = PixelArt.getStageLayout(w, h);
+          const zone = getPlayZone(w, h);
+          const floorY = layout.floorY;
+
+          // 공중 보너스 별 생성 (#3)
+          skyStarTimer -= dt;
+          if (skyStarTimer <= 0 && skyStars.length < 2) {
+            skyStarTimer = 4.5 + Math.random() * 2.5;
+            const pad = 54;
+            skyStars.push({
+              x: zone.left + pad + Math.random() * Math.max(40, zone.width - pad * 2),
+              y: Math.max(104, h * 0.20 + Math.random() * h * 0.12),
+              r: 24,
+              pulse: Math.random() * 6
+            });
+          }
+
+          // 플레이어 모션 히트 포인트 (양손 + 머리!)
+          const body = engine.camera.getTrackedBody(w, h);
+          const hitPts = [];
+          if (body.detected && !engine.camera.touchMode) {
+            if (body.leftHand) hitPts.push({ x: body.leftHand.x * w, y: body.leftHand.y * h, pad: 42 });
+            if (body.rightHand) hitPts.push({ x: body.rightHand.x * w, y: body.rightHand.y * h, pad: 42 });
+            hitPts.push({ x: body.centerX * w, y: body.headY * h, pad: 34 });
+          }
+
+          // 풍선 물리 업데이트 (깃털처럼 부드러운 저중력!)
+          const gravity = Math.max(155, h * 0.25);
+          const maxFallVy = Math.max(150, h * 0.24);
+          for (let i = balloons.length - 1; i >= 0; i--) {
+            const b = balloons[i];
+            if (b.hitCooldown > 0) b.hitCooldown = Math.max(0, b.hitCooldown - dt);
+            if (b.squash > 0) b.squash = Math.max(0, b.squash - dt * 4.5);
+
+            const gScale = b.kind === 'rainbow' ? 0.72 : 1.0;
+            b.vy = Math.min(maxFallVy, b.vy + gravity * gScale * dt);
+            if (windActiveTimer > 0) {
+              b.vx += windDir * 58 * dt;
+            }
+            b.vx *= Math.pow(0.985, dt * 60);
+            b.x += (b.vx + Math.sin(elapsed * 2.2 + b.swayPhase) * 18) * dt;
+            b.y += b.vy * dt;
+
+            // 안전 무대 좌우 벽 부드러운 반사
+            if (b.x < zone.left + b.r) {
+              b.x = zone.left + b.r;
+              b.vx = Math.abs(b.vx) * 0.8 + 25;
+            } else if (b.x > zone.right - b.r) {
+              b.x = zone.right - b.r;
+              b.vx = -Math.abs(b.vx) * 0.8 - 25;
+            }
+
+            // 천장 반사
+            const topLimit = Math.max(76, h * 0.12) + b.r;
+            if (b.y < topLimit) {
+              b.y = topLimit;
+              b.vy = Math.abs(b.vy) * 0.45;
+            }
+
+            // 공중 보너스 별 맞추기 판정
+            for (let s = skyStars.length - 1; s >= 0; s--) {
+              const st = skyStars[s];
+              st.pulse += dt * 5;
+              if (Math.hypot(b.x - st.x, b.y - st.y) < b.r + st.r + 6) {
+                skyStars.splice(s, 1);
+                score += 80;
+                engine.audio.playSfx('star');
+                spawnParticles(st.x, st.y, '#fde047', 20);
+                floatTexts.push({ x: st.x, y: st.y, text: '⭐ 별 맞혔다! +80', color: '#fde047', life: 1.15 });
+                updateHud();
+              }
+            }
+
+            // 양손/머리 톡톡 치기 판정
+            const hitPt = hitPts.find(pt => Math.hypot(b.x - pt.x, b.y - pt.y) < b.r + pt.pad);
+            if (hitPt) {
+              bounceBalloon(b, hitPt.x, h);
+            }
+
+            // 바닥 도달 판정
+            if (b.y + b.r >= floorY - 4) {
+              if (feverTimer > 0) {
+                // 트램펄린 파티 피버 중에는 바닥에서 자동 튕겨 오름!
+                b.y = floorY - b.r - 6;
+                b.vy = -Math.max(300, h * 0.52);
+                b.squash = 1.0;
+                engine.audio.playSfx('boing');
+                spawnParticles(b.x, floorY - 6, '#f472b6', 12);
+              } else {
+                // 풍선 팡! 하트 1 감소
+                balloons.splice(i, 1);
+                hearts = Math.max(0, hearts - 1);
+                combo = 0;
+                puppyMood = 'surprised';
+                puppyTimer = 1.4;
+                engine.audio.playSfx('pop');
+                engine.audio.playSfx('bonk');
+                spawnParticles(b.x, floorY - 12, b.color, 18);
+                floatTexts.push({ x: b.x, y: floorY - 36, text: '앗! 팡! 🎈', color: '#fb7185', life: 1.0 });
+                updateHud();
+
+                if (hearts <= 0) {
+                  engine.audio.stopBgm();
+                  engine.audio.playSfx('fanfare');
+                  engine.finishGame({
+                    score,
+                    dodgedCount: bounceCount,
+                    maxCombo,
+                    customSpeech: `우와! ${getSubject(engine.childName)} 풍선을 ${bounceCount}번이나 톡톡 지켜냈어! 정말 최고야!`
+                  });
+                  return;
+                }
+              }
+            }
+          }
+
+          // 파티클 & 텍스트
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 260 * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+          }
+          for (let i = floatTexts.length - 1; i >= 0; i--) {
+            const ft = floatTexts[i];
+            ft.y -= 48 * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) floatTexts.splice(i, 1);
+          }
+        },
+
+        render(ctx, w, h) {
+          const layout = PixelArt.getStageLayout(w, h);
+          const zone = getPlayZone(w, h);
+          const showCamera = engine.displayMode === 'camera' && engine.camera.cameraActive && !engine.camera.touchMode && engine.camera.video.readyState >= 2;
+
+          // 1. 배경 & 바닥
+          if (showCamera) {
+            PixelArt.drawMirroredVideo(ctx, engine.camera.video, w, h, elapsed);
+          } else {
+            PixelArt.drawRetroSky(ctx, w, h, null, elapsed);
+          }
+          PixelArt.drawFloor(ctx, w, h);
+
+          // 2. 중앙 안전 무대 경계 & 트램펄린 피버 바닥
+          ctx.save();
+          if (zone.isWide) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+            ctx.fillRect(0, 0, zone.left, layout.floorY);
+            ctx.fillRect(zone.right, 0, w - zone.right, layout.floorY);
+          }
+          ctx.strokeStyle = feverTimer > 0 ? '#f472b6' : 'rgba(255,255,255,0.6)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(zone.left, 64);
+          ctx.lineTo(zone.left, layout.floorY);
+          ctx.moveTo(zone.right, 64);
+          ctx.lineTo(zone.right, layout.floorY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (feverTimer > 0) {
+            const hue = (elapsed * 260) % 360;
+            ctx.fillStyle = `hsl(${hue}, 92%, 62%)`;
+            ctx.fillRect(zone.left, layout.floorY - 8, zone.width, 16);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(zone.left, layout.floorY - 8, zone.width, 16);
+          } else {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(zone.left, layout.floorY - 4, zone.width, 10);
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(zone.left, layout.floorY - 4, zone.width, 10);
+          }
+          ctx.restore();
+
+          // 3. 산들바람 비주얼
+          if (windActiveTimer > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.lineWidth = 3;
+            for (let i = 0; i < 5; i++) {
+              const wy = 130 + i * 75;
+              const wx = zone.left + (((elapsed * 220 * windDir + i * 140) % zone.width) + zone.width) % zone.width;
+              ctx.beginPath();
+              ctx.moveTo(wx, wy);
+              ctx.lineTo(wx + windDir * 44, wy);
+              ctx.stroke();
+            }
+            ctx.font = 'bold 18px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            const wtxt = windDir > 0 ? '💨 산들바람 →' : '← 산들바람 💨';
+            ctx.strokeText(wtxt, w * 0.5, 92);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillText(wtxt, w * 0.5, 92);
+            ctx.restore();
+          }
+
+          // 4. 캐릭터 아바타 또는 카메라 손 마커
+          const body = engine.camera.getTrackedBody(w, h);
+          if (body.detected) {
+            const px = body.centerX * w;
+            if (!showCamera) {
+              const prevX = engine._lastCharX ?? px;
+              const isMoving = Math.abs(px - prevX) > 1.8;
+              engine._lastCharX = px;
+              PixelArt.drawCharacter(ctx, engine.selectedCharacter, px, layout.floorY, h, {
+                mood: puppyMood,
+                timer: elapsed,
+                leftArmUp: Boolean(body.leftHand && body.leftHand.y < body.bodyY - 0.02),
+                rightArmUp: Boolean(body.rightHand && body.rightHand.y < body.bodyY - 0.02),
+                isMoving
+              });
+            } else {
+              [body.leftHand, body.rightHand].forEach((hand) => {
+                if (!hand) return;
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 217, 59, 0.85)';
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(hand.x * w, hand.y * h, 18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+              });
+            }
+          }
+
+          // 5. 공중 보너스 별 & 풍선들
+          skyStars.forEach((st) => PixelArt.drawStar(ctx, st.x, st.y, st.r, st.pulse));
+          balloons.forEach((b) => drawBalloon(ctx, b));
+
+          // 6. 피버 배너, 파티클, 텍스트, 강아지 & 콤보
+          if (feverTimer > 0) {
+            ctx.save();
+            ctx.font = 'bold 22px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(`🎉 트램펄린 피버! (${feverTimer.toFixed(1)}s) 🎉`, w * 0.5, 92);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(`🎉 트램펄린 피버! (${feverTimer.toFixed(1)}s) 🎉`, w * 0.5, 92);
+            ctx.restore();
+          }
+
+          particles.forEach((p) => {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          });
+          floatTexts.forEach((ft) => {
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+          });
+
+          PixelArt.drawPuppy(ctx, 52, h - 54, puppyMood, elapsed);
+          if (combo >= 2) {
+            ctx.save();
+            ctx.font = 'bold 24px "Press Start 2P", DungGeunMo, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 6;
+            const txt = `COMBO x${combo}`;
+            ctx.strokeText(txt, w - 24, h - 62);
+            ctx.fillStyle = '#ffd93b';
+            ctx.fillText(txt, w - 24, h - 62);
+            ctx.restore();
+          }
+        },
+
+        stop() {
+          engine.audio.stopBgm();
+        }
+      };
+    }
+
+    /* -----------------------------------------------------------
+     * 4-8. 미니게임 8: 잭과 콩나무 점프 (좌우 이동 + 통통/만세 점프 · 200m 거인의 성 황금알!)
+     * ----------------------------------------------------------- */
+    function createBeanstalkJumpGame(engine) {
+      let score = 0;
+      let hearts = 3;
+      let heightM = 0;
+      let maxHeightM = 0;
+      let combo = 0;
+      let maxCombo = 0;
+      let elapsed = 0;
+      let cameraY = 0; // 위로 올라갈수록 음수 방향으로 증가 (월드 Y)
+      let currentZoneIdx = 0;
+      let zoneBannerText = '';
+      let zoneBannerTimer = 0;
+      let puppyMood = 'idle';
+      let puppyTimer = 0;
+      let superJumpCooldown = 0;
+
+      // 플레이어 월드 좌표 (x: 0~1 PlayZone 정규화, y: 월드 픽셀, 위로 갈수록 작아짐)
+      let pNormX = 0.5;
+      let pWorldY = 0;
+      let pVy = -520;
+      let highestGenY = 0;
+      let platforms = []; // { normX, y, wNorm, type: 'leaf'|'spring'|'cloud', vx, hit }
+      let collectibles = []; // { normX, y, type: 'star'|'bean', collected, pulse }
+      let particles = [];
+      let floatTexts = [];
+
+      const GOAL_M = 200;
+      const PX_PER_M = 24; // 200m = 4800px 등반!
+
+      const SKY_ZONES = [
+        { minM: 0, name: '🌱 초록 콩나무 숲', top: '#38bdf8', mid: '#7dd3fc', bot: '#dcfce7' },
+        { minM: 50, name: '☁️ 몽글 구름 나라', top: '#60a5fa', mid: '#bae6fd', bot: '#ffffff' },
+        { minM: 120, name: '🌈 무지개 하늘길', top: '#6366f1', mid: '#f472b6', bot: '#fef08a' },
+        { minM: 175, name: '🏰 거인의 성 앞!', top: '#312e81', mid: '#7c3aed', bot: '#fde047' }
+      ];
+
+      const getPlayZone = (w, h) => {
+        const isWide = w > h * 1.12;
+        const zoneW = isWide ? Math.min(w * 0.58, 720) : Math.min(w * 0.90, 460);
+        const left = Math.round((w - zoneW) * 0.5);
+        return { left, right: left + zoneW, width: zoneW, isWide };
+      };
+
+      const updateHud = () => {
+        engine.ui.setHud({
+          stage: `${Math.min(GOAL_M, Math.floor(maxHeightM))}m`,
+          score,
+          hearts
+        });
+      };
+
+      const spawnParticles = (x, y, color, count = 14) => {
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+          const sp = 75 + Math.random() * 160;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 40,
+            size: 6 + Math.random() * 5,
+            color: i % 2 === 0 ? '#ffffff' : color,
+            life: 0.6
+          });
+        }
+      };
+
+      const generatePlatformsUpTo = (targetWorldY) => {
+        while (highestGenY > targetWorldY) {
+          const stepY = 92 + Math.random() * 34; // 아이가 쉽게 닿는 적당한 간격
+          highestGenY -= stepY;
+          const m = Math.max(0, -highestGenY / PX_PER_M);
+          const r = Math.random();
+          const type = r < 0.16 ? 'spring' : (r < 0.34 && m > 35 ? 'cloud' : 'leaf');
+          const normX = 0.16 + Math.random() * 0.68;
+          platforms.push({
+            normX,
+            y: highestGenY,
+            wNorm: type === 'spring' ? 0.24 : 0.27,
+            type,
+            vx: type === 'cloud' ? (Math.random() < 0.5 ? -0.14 : 0.14) : 0
+          });
+          if (Math.random() < 0.42) {
+            collectibles.push({
+              normX,
+              y: highestGenY - 46,
+              type: Math.random() < 0.65 ? 'star' : 'bean',
+              collected: false,
+              pulse: Math.random() * 6
+            });
+          }
+        }
+      };
+
+      const onKeyDown = (e) => {
+        if (engine.mode !== 'playing') return;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+          pNormX = Math.max(0.08, pNormX - 0.12);
+        } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+          pNormX = Math.min(0.92, pNormX + 0.12);
+        } else if (e.key === ' ' || e.key === 'ArrowUp') {
+          if (superJumpCooldown <= 0 && pVy > -120) {
+            pVy = -680;
+            superJumpCooldown = 1.4;
+            engine.audio.playSfx('boost');
+          }
+        }
+      };
+
+      return {
+        start() {
+          score = 0;
+          hearts = 3;
+          heightM = 0;
+          maxHeightM = 0;
+          combo = 0;
+          maxCombo = 0;
+          elapsed = 0;
+          currentZoneIdx = 0;
+          zoneBannerText = SKY_ZONES[0].name;
+          zoneBannerTimer = 2.4;
+          superJumpCooldown = 0;
+          pNormX = 0.5;
+          pWorldY = 0;
+          pVy = -540;
+          cameraY = -280;
+          platforms = [
+            { normX: 0.5, y: 12, wNorm: 0.44, type: 'leaf', vx: 0 },
+            { normX: 0.28, y: -96, wNorm: 0.30, type: 'leaf', vx: 0 },
+            { normX: 0.72, y: -195, wNorm: 0.30, type: 'spring', vx: 0 }
+          ];
+          highestGenY = -195;
+          collectibles = [];
+          particles = [];
+          floatTexts = [];
+          generatePlatformsUpTo(-1600);
+
+          window.addEventListener('keydown', onKeyDown);
+          engine.audio.setTempoByStage(1);
+          engine.audio.startBgm();
+          updateHud();
+
+          const voc = getVocative(engine.childName);
+          engine.audio.speak(`${voc}, 콩나무 잎을 밟고 구름 위 거인의 성까지 통통 올라가 보자! 출발!`, { priority: true });
+        },
+
+        update(dt, w, h) {
+          elapsed += dt;
+          if (zoneBannerTimer > 0) zoneBannerTimer = Math.max(0, zoneBannerTimer - dt);
+          if (superJumpCooldown > 0) superJumpCooldown = Math.max(0, superJumpCooldown - dt);
+          if (puppyTimer > 0) {
+            puppyTimer -= dt;
+            if (puppyTimer <= 0) puppyMood = 'idle';
+          }
+
+          const zone = getPlayZone(w, h);
+          const body = engine.camera.getTrackedBody(w, h);
+
+          // 좌우 이동 (몸 중심 또는 터치 X를 안전 무대 안으로 부드럽게 매핑)
+          if (body.detected) {
+            const rawScreenX = body.centerX * w;
+            const normInZone = Math.max(0.06, Math.min(0.94, (rawScreenX - zone.left) / Math.max(1, zone.width)));
+            pNormX += (normInZone - pNormX) * Math.min(1, dt * 11);
+
+            // 실제 깡총 점프 또는 양손 만세 시 추가 슈퍼 점프 부스트!
+            if (!engine.camera.touchMode && superJumpCooldown <= 0) {
+              const leftArmUp = Boolean(body.leftHand && body.leftHand.y < body.bodyY - 0.08);
+              const rightArmUp = Boolean(body.rightHand && body.rightHand.y < body.bodyY - 0.08);
+              if (leftArmUp && rightArmUp && pVy > -100 && pVy < 160) {
+                pVy = -660;
+                superJumpCooldown = 1.6;
+                engine.audio.playSfx('boost');
+                const sx = zone.left + pNormX * zone.width;
+                const sy = pWorldY - cameraY;
+                spawnParticles(sx, sy, '#fde047', 14);
+                floatTexts.push({ x: sx, y: sy - 24, text: '🙌 만세 점프!', color: '#fde047', life: 0.9 });
+              }
+            }
+          }
+
+          // 중력 및 점프 물리 (아이 친화적 부드러운 포물선)
+          const prevWorldY = pWorldY;
+          pVy += 980 * dt;
+          pWorldY += pVy * dt;
+
+          // 움직이는 구름 발판 업데이트
+          platforms.forEach((pl) => {
+            if (pl.vx !== 0) {
+              pl.normX += pl.vx * dt;
+              if (pl.normX < 0.16 || pl.normX > 0.84) pl.vx = -pl.vx;
+            }
+          });
+
+          // 하강 중 발판 착지 판정
+          if (pVy > 0) {
+            for (let i = 0; i < platforms.length; i++) {
+              const pl = platforms[i];
+              const crossedY = prevWorldY <= pl.y + 8 && pWorldY >= pl.y - 6;
+              const withinX = Math.abs(pNormX - pl.normX) <= pl.wNorm * 0.58;
+              if (crossedY && withinX) {
+                pWorldY = pl.y;
+                const isSpring = pl.type === 'spring';
+                pVy = isSpring ? -840 : -570;
+                combo++;
+                if (combo > maxCombo) maxCombo = combo;
+                score += isSpring ? 40 : 10;
+                puppyMood = 'cheer';
+                puppyTimer = 0.8;
+                const sx = zone.left + pNormX * zone.width;
+                const sy = pl.y - cameraY;
+                engine.audio.playSfx(isSpring ? 'boost' : 'boing');
+                spawnParticles(sx, sy, isSpring ? '#f472b6' : '#4ade80', isSpring ? 18 : 10);
+                if (isSpring) {
+                  floatTexts.push({ x: sx, y: sy - 24, text: '🌈 슈퍼 점프! +40', color: '#fde047', life: 1.0 });
+                }
+                updateHud();
+                break;
+              }
+            }
+          }
+
+          // 별 & 황금 콩 획득
+          for (let i = collectibles.length - 1; i >= 0; i--) {
+            const c = collectibles[i];
+            c.pulse += dt * 5;
+            if (!c.collected) {
+              const dx = (c.normX - pNormX) * zone.width;
+              const dy = c.y - (pWorldY - 36);
+              if (Math.hypot(dx, dy) < 56) {
+                c.collected = true;
+                const pts = c.type === 'star' ? 50 : 70;
+                score += pts;
+                const sx = zone.left + c.normX * zone.width;
+                const sy = c.y - cameraY;
+                engine.audio.playSfx(c.type === 'star' ? 'star' : 'coin');
+                spawnParticles(sx, sy, '#fde047', 16);
+                floatTexts.push({ x: sx, y: sy - 10, text: c.type === 'star' ? `⭐ +${pts}` : `🌱 황금콩 +${pts}`, color: '#fde047', life: 1.0 });
+                updateHud();
+                collectibles.splice(i, 1);
+              }
+            }
+          }
+
+          // 카메라 부드럽게 위로 따라가기
+          const targetCamY = pWorldY - h * 0.52;
+          if (targetCamY < cameraY) {
+            cameraY += (targetCamY - cameraY) * Math.min(1, dt * 8);
+          }
+
+          heightM = Math.max(0, -pWorldY / PX_PER_M);
+          if (heightM > maxHeightM) {
+            maxHeightM = heightM;
+            updateHud();
+            generatePlatformsUpTo(cameraY - h * 1.4);
+
+            // 높이별 동화 배경 전환
+            let nextZone = 0;
+            for (let z = SKY_ZONES.length - 1; z >= 0; z--) {
+              if (maxHeightM >= SKY_ZONES[z].minM) { nextZone = z; break; }
+            }
+            if (nextZone !== currentZoneIdx) {
+              currentZoneIdx = nextZone;
+              zoneBannerText = SKY_ZONES[currentZoneIdx].name;
+              zoneBannerTimer = 2.6;
+              engine.audio.setTempoByStage(Math.min(5, currentZoneIdx + 2));
+            }
+
+            // 200m 거인의 성 황금알 클리어!
+            if (maxHeightM >= GOAL_M) {
+              score += 500;
+              engine.audio.stopBgm();
+              engine.audio.playSfx('fanfare');
+              engine.finishGame({
+                score,
+                dodgedCount: Math.floor(maxHeightM),
+                maxCombo,
+                customSpeech: `우와! ${getSubject(engine.childName)} 200미터 구름 위 거인의 성 황금알을 찾았어! 정말 최고야!`
+              });
+              return;
+            }
+          }
+
+          // 화면 아래로 떨어졌을 때: 구름 구조대(하트 1 소모 후 다시 위로!)
+          if (pWorldY - cameraY > h + 50) {
+            hearts = Math.max(0, hearts - 1);
+            combo = 0;
+            puppyMood = 'surprised';
+            puppyTimer = 1.4;
+            updateHud();
+            engine.audio.playSfx('bonk');
+
+            if (hearts <= 0) {
+              engine.audio.stopBgm();
+              engine.audio.playSfx('fanfare');
+              engine.finishGame({
+                score,
+                dodgedCount: Math.floor(maxHeightM),
+                maxCombo,
+                customSpeech: `우와! ${getSubject(engine.childName)} 콩나무를 ${Math.floor(maxHeightM)}미터나 높이 올라갔어! 멋지다!`
+              });
+              return;
+            } else {
+              // 푹신한 구름 구조! 가장 가까운 화면 안 발판 위로 안전하게 튕겨 올림
+              const visiblePl = platforms.filter(pl => pl.y > cameraY + 80 && pl.y < cameraY + h - 60);
+              const rescuePl = visiblePl[0] || { normX: 0.5, y: cameraY + h * 0.65 };
+              pNormX = rescuePl.normX;
+              pWorldY = rescuePl.y - 10;
+              pVy = -680;
+              const sx = zone.left + pNormX * zone.width;
+              floatTexts.push({ x: sx, y: h * 0.62, text: '☁️ 구름이 받아줬어요!', color: '#7dd3fc', life: 1.3 });
+            }
+          }
+
+          // 화면 훨씬 아래로 지나간 발판 정리
+          platforms = platforms.filter(pl => pl.y < cameraY + h + 260);
+          collectibles = collectibles.filter(c => c.y < cameraY + h + 200);
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 300 * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+          }
+          for (let i = floatTexts.length - 1; i >= 0; i--) {
+            const ft = floatTexts[i];
+            ft.y -= 48 * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) floatTexts.splice(i, 1);
+          }
+        },
+
+        render(ctx, w, h) {
+          const zone = getPlayZone(w, h);
+          const sky = SKY_ZONES[currentZoneIdx];
+
+          // 1. 높이별 동화 하늘 배경
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, sky.top);
+          grad.addColorStop(0.55, sky.mid);
+          grad.addColorStop(1, sky.bot);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // 무지개 아치 (120m 이상)
+          if (currentZoneIdx >= 2) {
+            ctx.save();
+            ctx.globalAlpha = 0.28;
+            ['#ef4444', '#f97316', '#facc15', '#4ade80', '#38bdf8', '#a855f7'].forEach((col, i) => {
+              ctx.strokeStyle = col;
+              ctx.lineWidth = 10;
+              ctx.beginPath();
+              ctx.arc(w * 0.5, h * 0.85, Math.min(w, h) * 0.65 - i * 10, Math.PI, 0);
+              ctx.stroke();
+            });
+            ctx.restore();
+          }
+
+          // 양옆 바깥 영역 살짝 어둡게 처리 (TV 중앙 안전 무대 집중)
+          if (zone.isWide) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+            ctx.fillRect(0, 0, zone.left, h);
+            ctx.fillRect(zone.right, 0, w - zone.right, h);
+          }
+
+          // 2. 중앙 거대 콩나무 줄기 (구불구불 위로 뻗어 올라감!)
+          const stemCx = zone.left + zone.width * 0.5;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#14532d';
+          ctx.lineWidth = 34;
+          ctx.beginPath();
+          for (let sy = -40; sy <= h + 40; sy += 24) {
+            const wy = sy + cameraY;
+            const wx = stemCx + Math.sin(wy * 0.012) * 28;
+            if (sy === -40) ctx.moveTo(wx, sy);
+            else ctx.lineTo(wx, sy);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = '#22c55e';
+          ctx.lineWidth = 22;
+          ctx.stroke();
+          ctx.strokeStyle = '#86efac';
+          ctx.lineWidth = 6;
+          ctx.stroke();
+          ctx.restore();
+
+          // 3. 거인의 성 목표 지점 (200m 부근 보이면 황금 성 표시!)
+          const castleScreenY = (-GOAL_M * PX_PER_M) - cameraY;
+          if (castleScreenY > -200 && castleScreenY < h + 200) {
+            ctx.save();
+            ctx.translate(stemCx, castleScreenY);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(0, 20, 140, 36, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = '64px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('🏰', 0, -10);
+            ctx.font = 'bold 20px DungGeunMo, Jua, sans-serif';
+            ctx.fillStyle = '#facc15';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            ctx.strokeText('✨ 황금알 거인의 성! ✨', 0, -76);
+            ctx.fillText('✨ 황금알 거인의 성! ✨', 0, -76);
+            ctx.restore();
+          }
+
+          // 4. 발판 렌더링 (초록 콩잎 / 무지개 스프링 잎 / 몽글 구름)
+          platforms.forEach((pl) => {
+            const sx = zone.left + pl.normX * zone.width;
+            const sy = pl.y - cameraY;
+            if (sy < -40 || sy > h + 40) return;
+            const pw = pl.wNorm * zone.width;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = '#1e293b';
+
+            if (pl.type === 'cloud') {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.roundRect(-pw * 0.5, -10, pw, 22, 12);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#bae6fd';
+              ctx.fillRect(-pw * 0.36, 4, pw * 0.72, 5);
+            } else if (pl.type === 'spring') {
+              const hue = (elapsed * 220) % 360;
+              ctx.fillStyle = `hsl(${hue}, 90%, 64%)`;
+              ctx.beginPath();
+              ctx.roundRect(-pw * 0.5, -10, pw, 22, 10);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#ffffff';
+              ctx.font = 'bold 14px DungGeunMo, Jua, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('▲▲ 슈퍼 ▲▲', 0, 1);
+            } else {
+              // 16비트 초록 콩잎
+              ctx.fillStyle = '#16a34a';
+              ctx.beginPath();
+              ctx.roundRect(-pw * 0.5, -9, pw, 20, 10);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#4ade80';
+              ctx.fillRect(-pw * 0.42, -5, pw * 0.84, 6);
+            }
+            ctx.restore();
+          });
+
+          // 5. 별 & 황금 콩
+          collectibles.forEach((c) => {
+            const sx = zone.left + c.normX * zone.width;
+            const sy = c.y - cameraY;
+            if (sy < -40 || sy > h + 40) return;
+            if (c.type === 'star') {
+              PixelArt.drawStar(ctx, sx, sy, 20, c.pulse);
+            } else {
+              ctx.save();
+              ctx.translate(sx, sy + Math.sin(c.pulse) * 4);
+              ctx.fillStyle = '#facc15';
+              ctx.strokeStyle = '#78350f';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 14, 18, 0.3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#fef9c3';
+              ctx.fillRect(-5, -8, 5, 8);
+              ctx.restore();
+            }
+          });
+
+          // 6. 점프하는 선택 캐릭터!
+          const charScreenX = zone.left + pNormX * zone.width;
+          const charScreenY = pWorldY - cameraY;
+          PixelArt.drawCharacter(ctx, engine.selectedCharacter, charScreenX, charScreenY, h * 0.72, {
+            mood: pVy < -200 ? 'cheer' : puppyMood,
+            timer: elapsed,
+            leftArmUp: pVy < 0,
+            rightArmUp: pVy < 0,
+            isMoving: true
+          });
+
+          // 7. 우측 높이 게이지 바 (0m → 200m 거인의 성 진행도)
+          const barX = w - 28;
+          const barTop = 86;
+          const barH = Math.max(140, h - 180);
+          const pct = Math.max(0, Math.min(1, maxHeightM / GOAL_M));
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.fillRect(barX - 8, barTop, 16, barH);
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(barX - 6, barTop + barH * (1 - pct), 12, barH * pct);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(barX - 8, barTop, 16, barH);
+          ctx.font = '18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🏰', barX, barTop - 8);
+          ctx.restore();
+
+          // 8. 배너, 파티클, 텍스트, 강아지
+          if (zoneBannerTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, zoneBannerTimer * 1.5);
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(zoneBannerText, w * 0.5, 96);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(zoneBannerText, w * 0.5, 96);
+            ctx.restore();
+          }
+
+          particles.forEach((p) => {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          });
+          floatTexts.forEach((ft) => {
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+          });
+
+          PixelArt.drawPuppy(ctx, 52, h - 54, puppyMood, elapsed);
+        },
+
+        stop() {
+          window.removeEventListener('keydown', onKeyDown);
           engine.audio.stopBgm();
         }
       };
@@ -7717,8 +8858,24 @@
         title: '6. 하늘 슝슝 비행기',
         icon: '✈️',
         unlocked: true,
-        description: '비행기로 버블 속 <span class="whitespace-nowrap">ㄱㄴㄷㄹ</span>·단어를 모아요!',
+        description: '양팔을 기울여 버블 속 <span class="whitespace-nowrap">ㄱㄴㄷㄹ</span>를 모아요!',
         createInstance: createSkyPlaneGame
+      },
+      {
+        id: 'balloonKeepUp',
+        title: '7. 통통 풍선 지키기',
+        icon: '🎈',
+        unlocked: true,
+        description: '풍선이 떨어지지 않게 톡톡 올려요!',
+        createInstance: createBalloonKeepUpGame
+      },
+      {
+        id: 'beanstalkJump',
+        title: '8. 잭과 콩나무 점프',
+        icon: '🌱',
+        unlocked: true,
+        description: '콩잎을 밟고 거인의 성까지 올라가요!',
+        createInstance: createBeanstalkJumpGame
       }
     ];
 
@@ -7758,7 +8915,7 @@
       hangulDifficulty: 'easy', // 'easy' | 'normal' | 'challenge'
       restInterval: 3, // 3판마다 휴식 알림 (0이면 끄기)
       sessionGamesPlayed: 0,
-      highScores: { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0 },
+      highScores: { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0 },
       dailyStamps: { date: getTodayKey(), count: 0 },
       wakeLockSentinel: null,
       calibration: { shoulderWidth: 0.18, headY: 0.25, bodyCenterX: 0.5, bodyHeightRatio: 0.62 },
@@ -7877,7 +9034,11 @@
               ? '피한 장애물: '
               : gidLabel === 'skyPlane'
                 ? '모은 버블: '
-                : gidLabel === 'bubblePop'
+                : gidLabel === 'balloonKeepUp'
+                  ? '지켜낸 톡톡: '
+                  : gidLabel === 'beanstalkJump'
+                    ? '올라간 높이(m): '
+                    : gidLabel === 'bubblePop'
                   ? (this.hangulDifficulty === 'free' ? '터뜨린 방울: ' : '찾은 한글: ')
                   : '피한 돌: ';
         }
@@ -8278,7 +9439,7 @@
     // 기록 초기화 버튼
     document.getElementById('resetProgressBtn').addEventListener('click', () => {
       if (!confirm('최고 점수와 오늘의 칭찬 도장 기록을 초기화할까요?')) return;
-      engine.highScores = { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0 };
+      engine.highScores = { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0 };
       engine.dailyStamps = { date: getTodayKey(), count: 0 };
       engine.sessionGamesPlayed = 0;
       engine.saveState();
