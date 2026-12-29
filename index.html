@@ -8265,11 +8265,12 @@
     }
 
     /* -----------------------------------------------------------
-     * 4-8. 미니게임 8: 잭과 콩나무 점프 (좌우 이동 + 통통/만세 점프 · 200m 거인의 성 황금알!)
+     * 4-8. 미니게임 8: 잭과 콩나무 점프 (하트 없음 · 시간제 + 40m 체크포인트마다 +15초 연장!)
      * ----------------------------------------------------------- */
     function createBeanstalkJumpGame(engine) {
       let score = 0;
-      let hearts = 3;
+      let timeLeft = 45;
+      let nextCheckpointM = 40;
       let heightM = 0;
       let maxHeightM = 0;
       let combo = 0;
@@ -8286,21 +8287,23 @@
       // 플레이어 월드 좌표 (x: 0~1 PlayZone 정규화, y: 월드 픽셀, 위로 갈수록 작아짐)
       let pNormX = 0.5;
       let pWorldY = 0;
-      let pVy = -520;
+      let pVy = -420;
       let highestGenY = 0;
       let platforms = []; // { normX, y, wNorm, type: 'leaf'|'spring'|'cloud', vx, hit }
       let collectibles = []; // { normX, y, type: 'star'|'bean', collected, pulse }
       let particles = [];
       let floatTexts = [];
 
+      const CHECKPOINT_STEP_M = 40;
+      const CHECKPOINT_BONUS_SEC = 15;
       const GOAL_M = 200;
-      const PX_PER_M = 24; // 200m = 4800px 등반!
+      const PX_PER_M = 24;
 
       const SKY_ZONES = [
         { minM: 0, name: '🌱 초록 콩나무 숲', top: '#38bdf8', mid: '#7dd3fc', bot: '#dcfce7' },
         { minM: 50, name: '☁️ 몽글 구름 나라', top: '#60a5fa', mid: '#bae6fd', bot: '#ffffff' },
         { minM: 120, name: '🌈 무지개 하늘길', top: '#6366f1', mid: '#f472b6', bot: '#fef08a' },
-        { minM: 175, name: '🏰 거인의 성 앞!', top: '#312e81', mid: '#7c3aed', bot: '#fde047' }
+        { minM: 180, name: '🏰 거인의 성 하늘!', top: '#312e81', mid: '#7c3aed', bot: '#fde047' }
       ];
 
       const getPlayZone = (w, h) => {
@@ -8312,9 +8315,9 @@
 
       const updateHud = () => {
         engine.ui.setHud({
-          stage: `${Math.min(GOAL_M, Math.floor(maxHeightM))}m`,
+          stage: `${Math.floor(maxHeightM)}m`,
           score,
-          hearts
+          heartsText: `⏱️ ${Math.max(0, Math.ceil(timeLeft))}초`
         });
       };
 
@@ -8378,7 +8381,8 @@
       return {
         start() {
           score = 0;
-          hearts = 3;
+          timeLeft = 45;
+          nextCheckpointM = CHECKPOINT_STEP_M;
           heightM = 0;
           maxHeightM = 0;
           combo = 0;
@@ -8394,8 +8398,8 @@
           cameraY = -280;
           platforms = [
             { normX: 0.5, y: 12, wNorm: 0.44, type: 'leaf', vx: 0 },
-            { normX: 0.28, y: -96, wNorm: 0.30, type: 'leaf', vx: 0 },
-            { normX: 0.72, y: -195, wNorm: 0.30, type: 'spring', vx: 0 }
+            { normX: 0.28, y: -96, wNorm: 0.34, type: 'leaf', vx: 0 },
+            { normX: 0.72, y: -195, wNorm: 0.34, type: 'spring', vx: 0 }
           ];
           highestGenY = -195;
           collectibles = [];
@@ -8409,17 +8413,31 @@
           updateHud();
 
           const voc = getVocative(engine.childName);
-          engine.audio.speak(`${voc}, 콩나무 잎을 밟고 구름 위 거인의 성까지 통통 올라가 보자! 출발!`, { priority: true });
+          engine.audio.speak(`${voc}, 40미터마다 시간이 늘어나! 콩잎을 밟고 신나게 높이 올라가 보자!`, { priority: true });
         },
 
         update(dt, w, h) {
           elapsed += dt;
+          timeLeft = Math.max(0, timeLeft - dt);
           if (zoneBannerTimer > 0) zoneBannerTimer = Math.max(0, zoneBannerTimer - dt);
           if (superJumpCooldown > 0) superJumpCooldown = Math.max(0, superJumpCooldown - dt);
           if (puppyTimer > 0) {
             puppyTimer -= dt;
             if (puppyTimer <= 0) puppyMood = 'idle';
           }
+
+          if (timeLeft <= 0) {
+            engine.audio.stopBgm();
+            engine.audio.playSfx('fanfare');
+            engine.finishGame({
+              score,
+              dodgedCount: Math.floor(maxHeightM),
+              maxCombo,
+              customSpeech: `우와! ${getSubject(engine.childName)} 콩나무를 ${Math.floor(maxHeightM)}미터나 높이 올라갔어! 정말 최고야!`
+            });
+            return;
+          }
+          updateHud();
 
           const zone = getPlayZone(w, h);
           const body = engine.camera.getTrackedBody(w, h);
@@ -8533,50 +8551,46 @@
               engine.audio.setTempoByStage(Math.min(5, currentZoneIdx + 2));
             }
 
-            // 200m 거인의 성 황금알 클리어!
-            if (maxHeightM >= GOAL_M) {
-              score += 500;
-              engine.audio.stopBgm();
-              engine.audio.playSfx('fanfare');
-              engine.finishGame({
-                score,
-                dodgedCount: Math.floor(maxHeightM),
-                maxCombo,
-                customSpeech: `우와! ${getSubject(engine.childName)} 200미터 구름 위 거인의 성 황금알을 찾았어! 정말 최고야!`
+            // 일정 높이(40m, 80m, 120m...) 돌파마다 시간 +15초 연장!
+            if (maxHeightM >= nextCheckpointM) {
+              const reachedM = nextCheckpointM;
+              const bonusSec = reachedM === GOAL_M ? 20 : CHECKPOINT_BONUS_SEC;
+              timeLeft = Math.min(99, timeLeft + bonusSec);
+              score += reachedM === GOAL_M ? 300 : 120;
+              nextCheckpointM += CHECKPOINT_STEP_M;
+              puppyMood = 'cheer';
+              puppyTimer = 1.6;
+              engine.audio.playSfx('fever');
+              const sx = zone.left + zone.width * 0.5;
+              spawnParticles(sx, h * 0.36, '#fde047', 24);
+              floatTexts.push({
+                x: sx,
+                y: h * 0.36,
+                text: reachedM === GOAL_M
+                  ? `🏰 ${reachedM}m 거인의 성! ⏱️ +${bonusSec}초!`
+                  : `🚩 ${reachedM}m 돌파! ⏱️ +${bonusSec}초!`,
+                color: '#fde047',
+                life: 1.8
               });
-              return;
+              zoneBannerText = `⏱️ 시간 +${bonusSec}초 추가! 다음 목표 ${nextCheckpointM}m!`;
+              zoneBannerTimer = 2.6;
+              updateHud();
             }
           }
 
-          // 화면 아래로 떨어졌을 때: 구름 구조대(하트 1 소모 후 다시 위로!)
-          if (pWorldY - cameraY > h + 50) {
-            hearts = Math.max(0, hearts - 1);
+          // 화면 아래로 떨어져도 하트 감점 없이 푹신한 구름이 바로 받아서 위로 튕겨줌!
+          if (pWorldY - cameraY > h + 45) {
             combo = 0;
             puppyMood = 'surprised';
-            puppyTimer = 1.4;
-            updateHud();
-            engine.audio.playSfx('bonk');
-
-            if (hearts <= 0) {
-              engine.audio.stopBgm();
-              engine.audio.playSfx('fanfare');
-              engine.finishGame({
-                score,
-                dodgedCount: Math.floor(maxHeightM),
-                maxCombo,
-                customSpeech: `우와! ${getSubject(engine.childName)} 콩나무를 ${Math.floor(maxHeightM)}미터나 높이 올라갔어! 멋지다!`
-              });
-              return;
-            } else {
-              // 푹신한 구름 구조! 가장 가까운 화면 안 발판 위로 안전하게 튕겨 올림
-              const visiblePl = platforms.filter(pl => pl.y > cameraY + 80 && pl.y < cameraY + h - 60);
-              const rescuePl = visiblePl[0] || { normX: 0.5, y: cameraY + h * 0.65 };
-              pNormX = rescuePl.normX;
-              pWorldY = rescuePl.y - 10;
-              pVy = -520;
-              const sx = zone.left + pNormX * zone.width;
-              floatTexts.push({ x: sx, y: h * 0.62, text: '☁️ 구름이 받아줬어요!', color: '#7dd3fc', life: 1.3 });
-            }
+            puppyTimer = 1.0;
+            engine.audio.playSfx('boing');
+            const visiblePl = platforms.filter(pl => pl.y > cameraY + 80 && pl.y < cameraY + h - 60);
+            const rescuePl = visiblePl[0] || { normX: 0.5, y: cameraY + h * 0.65 };
+            pNormX = rescuePl.normX;
+            pWorldY = rescuePl.y - 10;
+            pVy = -520;
+            const sx = zone.left + pNormX * zone.width;
+            floatTexts.push({ x: sx, y: h * 0.62, text: '☁️ 구름이 푹신하게 받아줬어요!', color: '#7dd3fc', life: 1.2 });
           }
 
           // 화면 훨씬 아래로 지나간 발판 정리
@@ -8654,7 +8668,29 @@
           ctx.stroke();
           ctx.restore();
 
-          // 3. 거인의 성 목표 지점 (200m 부근 보이면 황금 성 표시!)
+          // 3. 다음 시간 연장 체크포인트 라인(40m, 80m, 120m...) + 200m 거인의 성 표시!
+          const cpScreenY = (-nextCheckpointM * PX_PER_M) - cameraY;
+          if (cpScreenY > -40 && cpScreenY < h + 40) {
+            ctx.save();
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            ctx.moveTo(zone.left, cpScreenY);
+            ctx.lineTo(zone.right, cpScreenY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = 'bold 17px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 4;
+            const cpTxt = `🚩 ${nextCheckpointM}m 도달 시 ⏱️ +${nextCheckpointM === GOAL_M ? 20 : CHECKPOINT_BONUS_SEC}초!`;
+            ctx.strokeText(cpTxt, stemCx, cpScreenY - 10);
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(cpTxt, stemCx, cpScreenY - 10);
+            ctx.restore();
+          }
+
           const castleScreenY = (-GOAL_M * PX_PER_M) - cameraY;
           if (castleScreenY > -200 && castleScreenY < h + 200) {
             ctx.save();
@@ -8753,22 +8789,24 @@
             isMoving: true
           });
 
-          // 7. 우측 높이 게이지 바 (0m → 200m 거인의 성 진행도)
+          // 7. 우측 다음 체크포인트 진행 게이지 바
           const barX = w - 28;
           const barTop = 86;
           const barH = Math.max(140, h - 180);
-          const pct = Math.max(0, Math.min(1, maxHeightM / GOAL_M));
+          const prevCp = nextCheckpointM - CHECKPOINT_STEP_M;
+          const pct = Math.max(0, Math.min(1, (maxHeightM - prevCp) / CHECKPOINT_STEP_M));
           ctx.save();
           ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
           ctx.fillRect(barX - 8, barTop, 16, barH);
-          ctx.fillStyle = '#4ade80';
+          ctx.fillStyle = '#fde047';
           ctx.fillRect(barX - 6, barTop + barH * (1 - pct), 12, barH * pct);
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 2;
           ctx.strokeRect(barX - 8, barTop, 16, barH);
-          ctx.font = '18px sans-serif';
+          ctx.font = 'bold 12px DungGeunMo, Jua, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('🏰', barX, barTop - 8);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(`${nextCheckpointM}m`, barX, barTop - 8);
           ctx.restore();
 
           // 8. 배너, 파티클, 텍스트, 강아지
