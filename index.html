@@ -9295,21 +9295,31 @@
             themeBannerTimer = 2.4;
           }
 
-          // 3. 하이라이트 이벤트: "3, 2, 1 용암 파도 (The Floor is Lava!)"
+          // 3. 하이라이트 이벤트: "3, 2, 1 용암 파도 (멀리 지평선에서부터 가까이 밀려오는 연출!)"
           const geom = getTrackGeom(w, h);
           if (!lavaWave) {
             lavaEventCooldown -= dt;
-            if (lavaEventCooldown <= 0 && timeLeft > 6) {
+            if (lavaEventCooldown <= 0 && timeLeft > 8) {
               const safeLane = Math.floor(Math.random() * 3);
-              lavaWave = { phase: 'warn', timer: 3.5, safeLane, resolved: false };
+              lavaWave = { phase: 'warn', timer: 3.0, safeLane, frontZ: 0.06, resolved: false };
               engine.audio.playSfx('warning');
             }
-          } else {
+          } else if (lavaWave.phase === 'warn') {
             lavaWave.timer -= dt;
-            if (lavaWave.phase === 'warn' && lavaWave.timer <= 0) {
+            // 경고 중 지평선 끝에서 용암이 부글부글 차오름 (0.04 -> 0.14)
+            lavaWave.frontZ = 0.04 + (1 - Math.max(0, lavaWave.timer / 3.0)) * 0.10;
+            if (lavaWave.timer <= 0) {
               lavaWave.phase = 'surge';
-              lavaWave.timer = 1.6;
-              // 판정: 안전한 초록 길에 서 있거나 무적 별 상태면 성공!
+              lavaWave.frontZ = 0.14;
+              lavaWave.resolved = false;
+              engine.audio.playSfx('splash');
+            }
+          } else {
+            // surge 단계: 용암 파도가 멀리(0.14)에서 플레이어(0.85)를 지나 화면 끝(1.22)까지 천천히 밀려옴!
+            lavaWave.frontZ += curSpeed * 1.18 * dt;
+            // 파도 선두가 플레이어 위치(PLAYER_Z)에 닿는 정확한 순간 판정!
+            if (!lavaWave.resolved && lavaWave.frontZ >= PLAYER_Z) {
+              lavaWave.resolved = true;
               const isSafe = Math.abs(runnerLanePos - lavaWave.safeLane) < 0.48 || starInvulnTimer > 0;
               if (isSafe) {
                 dodgedCount++;
@@ -9321,19 +9331,19 @@
                 engine.audio.playSfx('star');
                 const pt = projectLane(geom, runnerLanePos, PLAYER_Z);
                 spawnParticles(pt.x, pt.y - 30, '#4ade80', 22);
-                addFloatText('🎉 용암 피했다! +150', w * 0.5, h * 0.42, '#4ade80');
+                addFloatText('🎉 용암 파도 피했다! +150', w * 0.5, h * 0.42, '#4ade80');
               } else {
                 hearts = Math.max(0, hearts - 1);
                 noHitStreakSec = 0;
                 combo = 0;
                 hotHopTimer = 0.65;
                 invulnTimer = 2.0;
-                shakeTimer = 0.28;
+                shakeTimer = 0.30;
                 puppyMood = 'surprised';
                 puppyTimer = 1.2;
                 engine.audio.playSfx('bonk');
                 const pt = projectLane(geom, runnerLanePos, PLAYER_Z);
-                spawnParticles(pt.x, pt.y, '#f97316', 16);
+                spawnParticles(pt.x, pt.y, '#f97316', 18);
                 addFloatText('🔥 앗 뜨거! 깡총!', pt.x, pt.y - 44, '#fde047');
                 updateHud();
                 if (hearts <= 0) {
@@ -9348,7 +9358,8 @@
                   return;
                 }
               }
-            } else if (lavaWave.phase === 'surge' && lavaWave.timer <= 0) {
+            }
+            if (lavaWave.frontZ >= 1.24) {
               lavaWave = null;
               lavaEventCooldown = 12.0 + Math.random() * 3.0;
             }
@@ -9533,10 +9544,12 @@
                 if (lane === lavaWave.safeLane) {
                   const blink = Math.floor(elapsed * 8) % 2 === 0;
                   fillCol = blink ? '#4ade80' : '#22c55e';
-                } else if (lavaWave.phase === 'surge') {
-                  fillCol = alt ? '#ef4444' : '#f97316';
-                } else {
-                  fillCol = alt ? '#fca5a5' : '#fecaca';
+                } else if (z0 <= lavaWave.frontZ) {
+                  // 멀리 지평선(z=0)에서부터 frontZ까지 용암이 실제로 흘러 내려오는 구간!
+                  const nearCrest = Math.abs(z1 - lavaWave.frontZ) < 0.08;
+                  fillCol = nearCrest ? '#fde047' : (alt ? '#dc2626' : '#f97316');
+                } else if (lavaWave.phase === 'warn') {
+                  fillCol = alt ? '#fecaca' : '#fee2e2';
                 }
               }
 
@@ -9568,8 +9581,34 @@
             });
           }
 
-          // 3. Floor is Lava 안전 레인 큰 화살표 & 카운트다운 배너!
+          // 3. 멀리서 밀려오는 용암 파도 선두 불꽃 물결 + 안전 레인 화살표!
           if (lavaWave) {
+            // 용암 파도 선두(frontZ)에 부글부글 넘실대는 16비트 용암 거품/불꽃 벽 그리기!
+            if (lavaWave.frontZ > 0.03 && lavaWave.frontZ < 1.15) {
+              for (let lane = 0; lane < 3; lane++) {
+                if (lane === lavaWave.safeLane) continue;
+                const pt = projectLane(geom, lane, lavaWave.frontZ);
+                const wHalf = pt.laneW * 0.48;
+                ctx.save();
+                ctx.translate(pt.x, pt.y);
+                // 용암 파도 앞머리 (부글부글 3개 봉우리)
+                ctx.fillStyle = '#ea580c';
+                ctx.beginPath();
+                ctx.ellipse(-wHalf * 0.52, -4 * pt.scale, wHalf * 0.55, 16 * pt.scale, 0, 0, Math.PI * 2);
+                ctx.ellipse(0, -8 * pt.scale, wHalf * 0.62, 20 * pt.scale, 0, 0, Math.PI * 2);
+                ctx.ellipse(wHalf * 0.52, -4 * pt.scale, wHalf * 0.55, 16 * pt.scale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // 밝은 노랑 용암 포말
+                ctx.fillStyle = '#fde047';
+                const bob = Math.sin(elapsed * 14 + lane) * 4 * pt.scale;
+                ctx.beginPath();
+                ctx.ellipse(-wHalf * 0.35, -6 * pt.scale + bob, wHalf * 0.28, 7 * pt.scale, 0, 0, Math.PI * 2);
+                ctx.ellipse(wHalf * 0.3, -8 * pt.scale - bob, wHalf * 0.30, 8 * pt.scale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+
             const safePt = projectLane(geom, lavaWave.safeLane, 0.55);
             ctx.save();
             ctx.font = 'bold 28px DungGeunMo, Jua, sans-serif';
@@ -9582,8 +9621,8 @@
             ctx.fillText(arrowTxt, safePt.x, safePt.y - 24 + Math.sin(elapsed * 12) * 6);
 
             const banner = lavaWave.phase === 'warn'
-              ? `🌋 용암이 온다! 초록 길로 피해요! (${Math.ceil(lavaWave.timer)})`
-              : '🔥 용암 파도 통과 중! 🔥';
+              ? `🌋 저 멀리서 용암이 와요! 초록 길로! (${Math.ceil(lavaWave.timer)})`
+              : '🔥 용암 파도가 몰려온다! 초록 길에 서 있어요! 🔥';
             ctx.font = 'bold 22px DungGeunMo, Jua, sans-serif';
             ctx.strokeText(banner, w * 0.5, geom.horizonY - 22);
             ctx.fillStyle = lavaWave.phase === 'warn' ? '#fde047' : '#fb7185';
