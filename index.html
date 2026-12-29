@@ -8853,17 +8853,24 @@
     }
 
     /* -----------------------------------------------------------
-     * 4-9. 미니게임 9: 용암 피해 달려라! (3세 맞춤 느린 속도 · 3레인 런 + Floor is Lava!)
+     * 4-9. 미니게임 9: 용암 피해 달려라! (3세 맞춤 느린 속도 · 3분 기본 + 30초 무피격 연장 · 최장 5분)
      * ----------------------------------------------------------- */
     function createLavaRunGame(engine) {
       let stage = 1;
       let score = 0;
-      let timeLeft = 60;
+      let hearts = 3;
+      let timeLeft = 180;      // 기본 3분 (180초)
+      let totalPlayTime = 0;   // 누적 플레이 시간 (최장 5분 = 300초)
+      let noHitStreakSec = 0;  // 무피격 연속 시간 (30초마다 시간 +20초 연장!)
       let dodgedCount = 0;
       let combo = 0;
       let maxCombo = 0;
       let distanceM = 0;
       let elapsed = 0;
+
+      const MAX_TOTAL_SEC = 300;   // 최장 5분
+      const NO_HIT_EXTEND_SEC = 30; // 30초 동안 하트 안 줄면 연장
+      const EXTEND_BONUS_SEC = 20;  // +20초 연장
 
       // 3개 레인 (0: 왼쪽, 1: 가운데, 2: 오른쪽)
       let targetLane = 1;
@@ -8899,11 +8906,19 @@
 
       const PLAYER_Z = 0.85;
 
+      const formatMMSS = (sec) => {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${String(r).padStart(2, '0')}`;
+      };
+
       const updateHud = () => {
+        const heartsStr = '♥'.repeat(hearts) + '♡'.repeat(Math.max(0, 3 - hearts));
         engine.ui.setHud({
-          stage: `${Math.floor(distanceM)}m`,
+          stage: `${formatMMSS(timeLeft)}`,
           score,
-          heartsText: `⏱️ ${Math.max(0, Math.ceil(timeLeft))}초`
+          heartsText: heartsStr
         });
       };
 
@@ -9139,7 +9154,10 @@
         start() {
           stage = 1;
           score = 0;
-          timeLeft = 60;
+          hearts = 3;
+          timeLeft = 180;
+          totalPlayTime = 0;
+          noHitStreakSec = 0;
           dodgedCount = 0;
           combo = 0;
           maxCombo = 0;
@@ -9192,7 +9210,12 @@
 
         update(dt, w, h) {
           elapsed += dt;
+          totalPlayTime += dt;
           timeLeft = Math.max(0, timeLeft - dt);
+          // 최장 5분(300초) 상한 엄수
+          const maxRemainingAllowed = Math.max(0, MAX_TOTAL_SEC - totalPlayTime);
+          if (timeLeft > maxRemainingAllowed) timeLeft = maxRemainingAllowed;
+
           if (hotHopTimer > 0) hotHopTimer = Math.max(0, hotHopTimer - dt);
           if (starInvulnTimer > 0) starInvulnTimer = Math.max(0, starInvulnTimer - dt);
           if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
@@ -9203,14 +9226,38 @@
             if (puppyTimer <= 0) puppyMood = 'idle';
           }
 
-          if (timeLeft <= 0) {
+          // 30초 동안 하트가 줄지 않으면 시간 +20초 자동 연장 (최장 5분 한도 내)
+          noHitStreakSec += dt;
+          if (noHitStreakSec >= NO_HIT_EXTEND_SEC) {
+            noHitStreakSec = 0;
+            const headroom = Math.max(0, MAX_TOTAL_SEC - (totalPlayTime + timeLeft));
+            const addedSec = Math.min(EXTEND_BONUS_SEC, headroom);
+            if (addedSec >= 1) {
+              timeLeft += addedSec;
+              score += 100;
+              puppyMood = 'cheer';
+              puppyTimer = 1.6;
+              engine.audio.playSfx('fever');
+              themeBannerText = `🎉 30초 무피격! ⏱️ +${Math.round(addedSec)}초 연장!`;
+              themeBannerTimer = 2.8;
+              addFloatText(`⏱️ 시간 +${Math.round(addedSec)}초!`, w * 0.5, h * 0.40, '#4ade80');
+            }
+            if (hearts < 3) {
+              hearts++;
+              addFloatText('❤️ 하트 회복!', w * 0.5, h * 0.48, '#fb7185');
+            }
+          }
+
+          if (timeLeft <= 0 || totalPlayTime >= MAX_TOTAL_SEC) {
             engine.audio.stopBgm();
             engine.audio.playSfx('fanfare');
             engine.finishGame({
               score,
               dodgedCount,
               maxCombo,
-              customSpeech: `우와! ${getSubject(engine.childName)} 용암을 ${dodgedCount}번이나 멋지게 피해서 달렸어! 최고야!`
+              customSpeech: totalPlayTime >= MAX_TOTAL_SEC
+                ? `우와! ${getSubject(engine.childName)} 5분 풀타임 완주! 용암을 ${dodgedCount}번이나 피했어! 최고야!`
+                : `우와! ${getSubject(engine.childName)} 용암을 ${dodgedCount}번이나 멋지게 피해서 달렸어! 최고야!`
             });
             return;
           }
@@ -9276,15 +9323,30 @@
                 spawnParticles(pt.x, pt.y - 30, '#4ade80', 22);
                 addFloatText('🎉 용암 피했다! +150', w * 0.5, h * 0.42, '#4ade80');
               } else {
+                hearts = Math.max(0, hearts - 1);
+                noHitStreakSec = 0;
                 combo = 0;
                 hotHopTimer = 0.65;
+                invulnTimer = 2.0;
                 shakeTimer = 0.28;
                 puppyMood = 'surprised';
                 puppyTimer = 1.2;
-                engine.audio.playSfx('boing');
+                engine.audio.playSfx('bonk');
                 const pt = projectLane(geom, runnerLanePos, PLAYER_Z);
                 spawnParticles(pt.x, pt.y, '#f97316', 16);
                 addFloatText('🔥 앗 뜨거! 깡총!', pt.x, pt.y - 44, '#fde047');
+                updateHud();
+                if (hearts <= 0) {
+                  engine.audio.stopBgm();
+                  engine.audio.playSfx('fanfare');
+                  engine.finishGame({
+                    score,
+                    dodgedCount,
+                    maxCombo,
+                    customSpeech: `우와! ${getSubject(engine.childName)} 용암을 ${dodgedCount}번이나 멋지게 피해서 달렸어! 최고야!`
+                  });
+                  return;
+                }
               }
             } else if (lavaWave.phase === 'surge' && lavaWave.timer <= 0) {
               lavaWave = null;
@@ -9344,15 +9406,29 @@
                   spawnParticles(pt.x, pt.y, '#f472b6', 16);
                   addFloatText('⭐ 무적 통과! +100', pt.x, pt.y - 36, '#4ade80');
                 } else if (invulnTimer <= 0) {
+                  hearts = Math.max(0, hearts - 1);
+                  noHitStreakSec = 0;
                   combo = 0;
                   hotHopTimer = 0.65;
-                  invulnTimer = 1.4;
+                  invulnTimer = 2.2;
                   shakeTimer = 0.22;
                   puppyMood = 'surprised';
                   puppyTimer = 1.2;
-                  engine.audio.playSfx('boing');
+                  engine.audio.playSfx('bonk');
                   spawnParticles(pt.x, pt.y, '#f97316', 14);
                   addFloatText('🔥 앗 뜨거! 깡총!', pt.x, pt.y - 42, '#fde047');
+                  updateHud();
+                  if (hearts <= 0) {
+                    engine.audio.stopBgm();
+                    engine.audio.playSfx('fanfare');
+                    engine.finishGame({
+                      score,
+                      dodgedCount,
+                      maxCombo,
+                      customSpeech: `우와! ${getSubject(engine.childName)} 용암을 ${dodgedCount}번이나 멋지게 피해서 달렸어! 최고야!`
+                    });
+                    return;
+                  }
                 }
               }
             }
