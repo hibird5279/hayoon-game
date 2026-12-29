@@ -7807,12 +7807,12 @@
 
       const bounceBalloon = (b, sourceX, h) => {
         if (b.hitCooldown > 0) return;
-        b.hitCooldown = 0.24;
+        b.hitCooldown = 0.26;
         b.squash = 1.0;
-        const lift = b.kind === 'rainbow' ? -Math.max(250, h * 0.44) : -Math.max(290, h * 0.50);
+        const lift = b.kind === 'rainbow' ? -Math.max(195, h * 0.34) : -Math.max(220, h * 0.38);
         b.vy = lift;
-        const pushX = Math.max(-140, Math.min(140, (b.x - sourceX) * 2.4));
-        b.vx = pushX + (Math.random() - 0.5) * 35;
+        const pushX = Math.max(-95, Math.min(95, (b.x - sourceX) * 1.6));
+        b.vx = pushX + (Math.random() - 0.5) * 22;
 
         bounceCount++;
         combo++;
@@ -7952,8 +7952,8 @@
             if (puppyTimer <= 0) puppyMood = 'idle';
           }
 
-          // 단계별 풍선 개수 증가 (1개 → 15초 후 2개 → 35초 후 3개)
-          const targetBalloonCount = elapsed >= 35 ? 3 : (elapsed >= 15 ? 2 : 1);
+          // 단계별 풍선 개수 증가 (아이 수준에 맞춰 천천히: 1개 → 25초 후 2개 → 55초 후 3개)
+          const targetBalloonCount = elapsed >= 55 ? 3 : (elapsed >= 25 ? 2 : 1);
           const newStage = Math.min(5, 1 + Math.floor(elapsed / 18));
           if (newStage !== stage) {
             stage = newStage;
@@ -8003,9 +8003,9 @@
             hitPts.push({ x: body.centerX * w, y: body.headY * h, pad: 34 });
           }
 
-          // 풍선 물리 업데이트 (깃털처럼 부드러운 저중력!)
-          const gravity = Math.max(155, h * 0.25);
-          const maxFallVy = Math.max(150, h * 0.24);
+          // 풍선 물리 업데이트 (아이 눈높이 깃털처럼 아주 천천히 둥실둥실!)
+          const gravity = Math.max(85, h * 0.135);
+          const maxFallVy = Math.max(82, h * 0.13);
           for (let i = balloons.length - 1; i >= 0; i--) {
             const b = balloons[i];
             if (b.hitCooldown > 0) b.hitCooldown = Math.max(0, b.hitCooldown - dt);
@@ -8014,10 +8014,10 @@
             const gScale = b.kind === 'rainbow' ? 0.72 : 1.0;
             b.vy = Math.min(maxFallVy, b.vy + gravity * gScale * dt);
             if (windActiveTimer > 0) {
-              b.vx += windDir * 58 * dt;
+              b.vx += windDir * 30 * dt;
             }
             b.vx *= Math.pow(0.985, dt * 60);
-            b.x += (b.vx + Math.sin(elapsed * 2.2 + b.swayPhase) * 18) * dt;
+            b.x += (b.vx + Math.sin(elapsed * 1.8 + b.swayPhase) * 12) * dt;
             b.y += b.vy * dt;
 
             // 안전 무대 좌우 벽 부드러운 반사
@@ -8061,7 +8061,7 @@
               if (feverTimer > 0) {
                 // 트램펄린 파티 피버 중에는 바닥에서 자동 튕겨 오름!
                 b.y = floorY - b.r - 6;
-                b.vy = -Math.max(300, h * 0.52);
+                b.vy = -Math.max(225, h * 0.39);
                 b.squash = 1.0;
                 engine.audio.playSfx('boing');
                 spawnParticles(b.x, floorY - 6, '#f472b6', 12);
@@ -8344,9 +8344,9 @@
           platforms.push({
             normX,
             y: highestGenY,
-            wNorm: type === 'spring' ? 0.24 : 0.27,
+            wNorm: type === 'spring' ? 0.28 : 0.32,
             type,
-            vx: type === 'cloud' ? (Math.random() < 0.5 ? -0.14 : 0.14) : 0
+            vx: type === 'cloud' ? (Math.random() < 0.5 ? -0.075 : 0.075) : 0
           });
           if (Math.random() < 0.42) {
             collectibles.push({
@@ -8367,8 +8367,8 @@
         } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
           pNormX = Math.min(0.92, pNormX + 0.12);
         } else if (e.key === ' ' || e.key === 'ArrowUp') {
-          if (superJumpCooldown <= 0 && pVy > -120) {
-            pVy = -680;
+          if (superJumpCooldown <= 0 && pVy > -100) {
+            pVy = -500;
             superJumpCooldown = 1.4;
             engine.audio.playSfx('boost');
           }
@@ -8390,7 +8390,7 @@
           superJumpCooldown = 0;
           pNormX = 0.5;
           pWorldY = 0;
-          pVy = -540;
+          pVy = -420;
           cameraY = -280;
           platforms = [
             { normX: 0.5, y: 12, wNorm: 0.44, type: 'leaf', vx: 0 },
@@ -8434,8 +8434,8 @@
             if (!engine.camera.touchMode && superJumpCooldown <= 0) {
               const leftArmUp = Boolean(body.leftHand && body.leftHand.y < body.bodyY - 0.08);
               const rightArmUp = Boolean(body.rightHand && body.rightHand.y < body.bodyY - 0.08);
-              if (leftArmUp && rightArmUp && pVy > -100 && pVy < 160) {
-                pVy = -660;
+              if (leftArmUp && rightArmUp && pVy > -80 && pVy < 130) {
+                pVy = -495;
                 superJumpCooldown = 1.6;
                 engine.audio.playSfx('boost');
                 const sx = zone.left + pNormX * zone.width;
@@ -8446,9 +8446,9 @@
             }
           }
 
-          // 중력 및 점프 물리 (아이 친화적 부드러운 포물선)
+          // 중력 및 점프 물리 (아이 수준에 맞춘 아주 느리고 둥실둥실한 저중력 점프!)
           const prevWorldY = pWorldY;
-          pVy += 980 * dt;
+          pVy += 520 * dt;
           pWorldY += pVy * dt;
 
           // 움직이는 구름 발판 업데이트
@@ -8464,11 +8464,11 @@
             for (let i = 0; i < platforms.length; i++) {
               const pl = platforms[i];
               const crossedY = prevWorldY <= pl.y + 8 && pWorldY >= pl.y - 6;
-              const withinX = Math.abs(pNormX - pl.normX) <= pl.wNorm * 0.58;
+              const withinX = Math.abs(pNormX - pl.normX) <= pl.wNorm * 0.60;
               if (crossedY && withinX) {
                 pWorldY = pl.y;
                 const isSpring = pl.type === 'spring';
-                pVy = isSpring ? -840 : -570;
+                pVy = isSpring ? -635 : -435;
                 combo++;
                 if (combo > maxCombo) maxCombo = combo;
                 score += isSpring ? 40 : 10;
@@ -8573,7 +8573,7 @@
               const rescuePl = visiblePl[0] || { normX: 0.5, y: cameraY + h * 0.65 };
               pNormX = rescuePl.normX;
               pWorldY = rescuePl.y - 10;
-              pVy = -680;
+              pVy = -520;
               const sx = zone.left + pNormX * zone.width;
               floatTexts.push({ x: sx, y: h * 0.62, text: '☁️ 구름이 받아줬어요!', color: '#7dd3fc', life: 1.3 });
             }
