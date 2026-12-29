@@ -233,8 +233,8 @@
         </div>
       </div>
 
-      <!-- 확장형 게임 카드 그리드 (8개 게임: 모바일 2x4 / PC·TV 4x2 대칭 배치) -->
-      <div id="gamesGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4"></div>
+      <!-- 확장형 게임 카드 그리드 (9개 게임: 모바일 2열 / PC·TV 3x3 완벽 대칭 배치) -->
+      <div id="gamesGrid" class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4"></div>
 
       <p id="hubTipText" class="text-center text-xs sm:text-sm text-slate-800 bg-white/85 rounded-lg py-1.5 px-4 mt-5 mx-auto keep-all">
         💡 이름·캐릭터·목소리 변경은 우측 상단 <b>[⚙️ 부모 설정]</b>에서 할 수 있어요!
@@ -8853,6 +8853,728 @@
     }
 
     /* -----------------------------------------------------------
+     * 4-9. 미니게임 9: 용암 피해 달려라! (3세 맞춤 느린 속도 · 3레인 런 + Floor is Lava!)
+     * ----------------------------------------------------------- */
+    function createLavaRunGame(engine) {
+      let stage = 1;
+      let score = 0;
+      let timeLeft = 60;
+      let dodgedCount = 0;
+      let combo = 0;
+      let maxCombo = 0;
+      let distanceM = 0;
+      let elapsed = 0;
+
+      // 3개 레인 (0: 왼쪽, 1: 가운데, 2: 오른쪽)
+      let targetLane = 1;
+      let runnerLanePos = 1;
+      let hotHopTimer = 0;     // 용암 밟았을 때 귀여운 "앗 뜨거! 깡총!" 점프
+      let starInvulnTimer = 0; // 무지개 무적 별 (5초)
+      let invulnTimer = 0;
+      let shakeTimer = 0;
+      let puppyMood = 'idle';
+      let puppyTimer = 0;
+
+      // Floor is Lava 카운트다운 이벤트
+      let lavaEventCooldown = 11.0;
+      let lavaWave = null; // { phase: 'warn'|'surge', timer, safeLane, resolved }
+
+      // 트랙 & 테마
+      let trackScroll = 0;
+      let currentThemeIdx = 0;
+      let themeBannerText = '';
+      let themeBannerTimer = 0;
+
+      let objects = []; // { type: 'lava'|'coin'|'star', lane, z, passed, collected, hit }
+      let particles = [];
+      let floatTexts = [];
+      let spawnTimer = 1.6;
+      let coinTimer = 3.2;
+
+      const RUN_THEMES = [
+        { id: 'mushroom', name: '🍄 초록 버섯 초원', skyTop: '#38bdf8', skyMid: '#7dd3fc', skyBot: '#fef08a', grassA: '#4ade80', grassB: '#22c55e', trackA: '#e2e8f0', trackB: '#cbd5e1', curbA: '#ef4444', curbB: '#ffffff' },
+        { id: 'volcano', name: '🌋 부글부글 화산 계곡', skyTop: '#7c2d12', skyMid: '#ea580c', skyBot: '#fde047', grassA: '#b45309', grassB: '#92400e', trackA: '#78716c', trackB: '#57534e', curbA: '#f97316', curbB: '#fde047' },
+        { id: 'castle', name: '🏰 구름 위 하늘 성', skyTop: '#4f46e5', skyMid: '#818cf8', skyBot: '#fce7f3', grassA: '#bae6fd', grassB: '#e0f2fe', trackA: '#fef3c7', trackB: '#fde68a', curbA: '#a855f7', curbB: '#ffffff' }
+      ];
+
+      const PLAYER_Z = 0.85;
+
+      const updateHud = () => {
+        engine.ui.setHud({
+          stage: `${Math.floor(distanceM)}m`,
+          score,
+          heartsText: `⏱️ ${Math.max(0, Math.ceil(timeLeft))}초`
+        });
+      };
+
+      const addFloatText = (text, x, y, color = '#fde047') => {
+        floatTexts.push({ text, x, y, color, life: 1.1, vy: -48 });
+      };
+
+      const spawnParticles = (x, y, color, count = 14) => {
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+          const sp = 70 + Math.random() * 165;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 40,
+            size: 5 + Math.random() * 5,
+            color: i % 2 === 0 ? '#ffffff' : color,
+            life: 0.6
+          });
+        }
+      };
+
+      const setLane = (nextLane) => {
+        const clamped = Math.max(0, Math.min(2, nextLane));
+        if (clamped !== targetLane) {
+          targetLane = clamped;
+          engine.audio.playSfx('steer');
+        }
+      };
+
+      const onKeyDown = (e) => {
+        if (engine.mode !== 'playing') return;
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+          e.preventDefault();
+          setLane(targetLane - 1);
+        } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+          e.preventDefault();
+          setLane(targetLane + 1);
+        }
+      };
+
+      const getTrackGeom = (w, h) => {
+        const horizonY = Math.round(h * 0.34);
+        const trackH = h - horizonY;
+        const topW = Math.min(w * 0.28, 260);
+        const botW = Math.min(w * 0.88, 920);
+        return { horizonY, trackH, topW, botW, cx: w * 0.5 };
+      };
+
+      const projectLane = (geom, laneFloat, z) => {
+        const clampedZ = Math.max(0, Math.min(1.25, z));
+        const p = Math.pow(clampedZ, 1.8);
+        const y = geom.horizonY + p * geom.trackH;
+        const trackW = geom.topW + (geom.botW - geom.topW) * p;
+        const laneW = trackW / 3;
+        const x = geom.cx + (laneFloat - 1) * laneW;
+        const scale = 0.22 + 0.85 * p;
+        return { x, y, trackW, laneW, scale, p };
+      };
+
+      // 3세 맞춤: 한 번에 용암 1개만 생성해 항상 2개 레인이 열려 있게!
+      const spawnLavaObstacle = () => {
+        const busy = new Set(objects.filter(o => o.z < 0.30 && o.type === 'lava').map(o => o.lane));
+        const avail = [0, 1, 2].filter(l => !busy.has(l));
+        if (avail.length <= 1) return;
+        const lane = avail[Math.floor(Math.random() * avail.length)];
+        objects.push({ type: 'lava', lane, z: 0.02, passed: false, hit: false });
+      };
+
+      const spawnCoinOrStar = () => {
+        const busy = new Set(objects.filter(o => o.z < 0.35 && o.type === 'lava').map(o => o.lane));
+        const free = [0, 1, 2].filter(l => !busy.has(l));
+        const lane = free.length > 0 ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * 3);
+        if (Math.random() < 0.22) {
+          objects.push({ type: 'star', lane, z: 0.02, collected: false });
+        } else {
+          for (let i = 0; i < 3; i++) {
+            objects.push({ type: 'coin', lane, z: 0.01 - i * 0.095, collected: false });
+          }
+        }
+      };
+
+      // 뒤에서 본 달리는 16비트 캐릭터 그리기 (토끼/악어/곰돌이)
+      const drawRunningCharacter = (ctx, x, y, sc) => {
+        const hopY = hotHopTimer > 0 ? -Math.sin(Math.min(1, hotHopTimer / 0.65) * Math.PI) * 58 * sc : 0;
+        const runCycle = elapsed * (starInvulnTimer > 0 ? 18 : 11);
+        const legL = Math.sin(runCycle) * 10;
+        const legR = -legL;
+        const bob = Math.abs(Math.cos(runCycle)) * -6;
+
+        ctx.save();
+        ctx.translate(x, y + hopY);
+        ctx.scale(sc, sc);
+
+        // 바닥 그림자
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 16 - hopY / Math.max(0.4, sc), 38, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 무지개 무적 별 후광!
+        if (starInvulnTimer > 0) {
+          const hue = (elapsed * 320) % 360;
+          ctx.fillStyle = `hsla(${hue}, 95%, 65%, 0.32)`;
+          ctx.strokeStyle = `hsl(${hue}, 95%, 60%)`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, -34, 58, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.translate(0, bob);
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#1e293b';
+
+        const ch = engine.selectedCharacter || 'rabbit';
+        const mainCol = starInvulnTimer > 0
+          ? `hsl(${(elapsed * 340) % 360}, 92%, 65%)`
+          : (ch === 'rabbit' ? '#ffffff' : ch === 'crocodile' ? '#22c55e' : '#d97706');
+        const suitCol = ch === 'rabbit' ? '#38bdf8' : ch === 'crocodile' ? '#facc15' : '#ef4444';
+
+        // 달리는 다리 & 운동화 (좌/우 교차)
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-20, -4 + legL, 16, 20);
+        ctx.strokeRect(-20, -4 + legL, 16, 20);
+        ctx.fillRect(4, -4 + legR, 16, 20);
+        ctx.strokeRect(4, -4 + legR, 16, 20);
+
+        // 팔 흔들기
+        ctx.fillStyle = mainCol;
+        ctx.fillRect(-34, -44 + legR * 0.6, 12, 26);
+        ctx.strokeRect(-34, -44 + legR * 0.6, 12, 26);
+        ctx.fillRect(22, -44 + legL * 0.6, 12, 26);
+        ctx.strokeRect(22, -44 + legL * 0.6, 12, 26);
+
+        // 몸통 (등쪽 멜빵/배낭 느낌)
+        ctx.fillStyle = suitCol;
+        ctx.fillRect(-24, -48, 48, 46);
+        ctx.strokeRect(-24, -48, 48, 46);
+        // 귀여운 노란 등 배낭
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-16, -42, 32, 26);
+        ctx.strokeRect(-16, -42, 32, 26);
+
+        // 머리 & 귀 (뒤통수 + 귀 팔랑!)
+        if (ch === 'rabbit') {
+          ctx.fillStyle = mainCol;
+          ctx.fillRect(-18, -116, 12, 30);
+          ctx.strokeRect(-18, -116, 12, 30);
+          ctx.fillRect(6, -116, 12, 30);
+          ctx.strokeRect(6, -116, 12, 30);
+          ctx.fillStyle = '#f9a8d4';
+          ctx.fillRect(-14, -110, 4, 18);
+          ctx.fillRect(10, -110, 4, 18);
+        } else if (ch === 'bear') {
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(-26, -98, 14, 14);
+          ctx.strokeRect(-26, -98, 14, 14);
+          ctx.fillRect(12, -98, 14, 14);
+          ctx.strokeRect(12, -98, 14, 14);
+        } else {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-5, -100, 10, 12);
+          ctx.strokeRect(-5, -100, 10, 12);
+        }
+        ctx.fillStyle = mainCol;
+        ctx.fillRect(-24, -90, 48, 42);
+        ctx.strokeRect(-24, -90, 48, 42);
+        // 귀여운 꼬리 퐁!
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, -8, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      // 부글부글 끓는 용암 웅덩이 그리기
+      const drawLavaPool = (ctx, x, y, sc) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+        const pulse = 1 + Math.sin(elapsed * 10) * 0.06;
+        ctx.scale(pulse, pulse);
+        // 바깥 진한 빨강 용암
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 48, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 안쪽 주황/노랑 끓는 용암
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 36, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.ellipse(-10, 0, 12, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(12, 4, 10, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 톡톡 튀어 오르는 용암 불꽃
+        const b1 = Math.abs(Math.sin(elapsed * 8)) * 16;
+        const b2 = Math.abs(Math.cos(elapsed * 7)) * 14;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(-14, -10 - b1, 6, 0, Math.PI * 2);
+        ctx.arc(14, -8 - b2, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
+      const drawCoin = (ctx, x, y, sc) => {
+        ctx.save();
+        ctx.translate(x, y - Math.sin(elapsed * 7) * 4 * sc);
+        ctx.scale(sc * (0.6 + 0.4 * Math.abs(Math.cos(elapsed * 5))), sc);
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(-4, -8, 8, 16);
+        ctx.restore();
+      };
+
+      return {
+        start() {
+          stage = 1;
+          score = 0;
+          timeLeft = 60;
+          dodgedCount = 0;
+          combo = 0;
+          maxCombo = 0;
+          distanceM = 0;
+          elapsed = 0;
+          targetLane = 1;
+          runnerLanePos = 1;
+          hotHopTimer = 0;
+          starInvulnTimer = 0;
+          invulnTimer = 0;
+          shakeTimer = 0;
+          lavaEventCooldown = 10.0;
+          lavaWave = null;
+          trackScroll = 0;
+          currentThemeIdx = 0;
+          themeBannerText = RUN_THEMES[0].name;
+          themeBannerTimer = 2.4;
+          objects = [];
+          particles = [];
+          floatTexts = [];
+          spawnTimer = 1.8;
+          coinTimer = 2.8;
+
+          window.addEventListener('keydown', onKeyDown);
+          engine.audio.setTempoByStage(1);
+          engine.audio.startBgm();
+          updateHud();
+
+          const voc = getVocative(engine.childName);
+          engine.audio.speak(`${voc}, 앞으로 신나게 달리면서 용암을 옆으로 슝! 피해봐! 출발!`, { priority: true });
+        },
+
+        onPointerDown(lx, ly, w, h) {
+          if (engine.camera.touchMode) {
+            const third = w / 3;
+            if (lx < third) setLane(0);
+            else if (lx > third * 2) setLane(2);
+            else setLane(1);
+          }
+        },
+
+        onPointerMove(lx, ly, w, h) {
+          if (engine.camera.touchMode) {
+            const third = w / 3;
+            if (lx < third) setLane(0);
+            else if (lx > third * 2) setLane(2);
+            else setLane(1);
+          }
+        },
+
+        update(dt, w, h) {
+          elapsed += dt;
+          timeLeft = Math.max(0, timeLeft - dt);
+          if (hotHopTimer > 0) hotHopTimer = Math.max(0, hotHopTimer - dt);
+          if (starInvulnTimer > 0) starInvulnTimer = Math.max(0, starInvulnTimer - dt);
+          if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+          if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+          if (themeBannerTimer > 0) themeBannerTimer = Math.max(0, themeBannerTimer - dt);
+          if (puppyTimer > 0) {
+            puppyTimer -= dt;
+            if (puppyTimer <= 0) puppyMood = 'idle';
+          }
+
+          if (timeLeft <= 0) {
+            engine.audio.stopBgm();
+            engine.audio.playSfx('fanfare');
+            engine.finishGame({
+              score,
+              dodgedCount,
+              maxCombo,
+              customSpeech: `우와! ${getSubject(engine.childName)} 용암을 ${dodgedCount}번이나 멋지게 피해서 달렸어! 최고야!`
+            });
+            return;
+          }
+          updateHud();
+
+          // 1. 몸 좌우 한 걸음 이동 → 3레인 매핑 (TV 중앙 50% 범위에서 편안하게 반응!)
+          const body = engine.camera.getTrackedBody(w, h);
+          if (body.detected && !engine.camera.touchMode) {
+            const cx = body.centerX;
+            if (cx < 0.42) setLane(0);
+            else if (cx > 0.58) setLane(2);
+            else if (cx > 0.45 && cx < 0.55) setLane(1);
+          }
+
+          runnerLanePos += (targetLane - runnerLanePos) * Math.min(1, dt * 10);
+
+          // 2. 3세 맞춤 아주 여유롭고 천천히 달리는 속도!
+          const baseSpeed = 0.24 + (stage - 1) * 0.022;
+          const speedMult = starInvulnTimer > 0 ? 1.32 : 1.0;
+          const curSpeed = baseSpeed * speedMult;
+
+          trackScroll += curSpeed * dt * 9.5;
+          distanceM += curSpeed * dt * 36;
+
+          const newStage = Math.min(4, 1 + Math.floor(elapsed / 18));
+          if (newStage !== stage) {
+            stage = newStage;
+            engine.audio.setTempoByStage(Math.min(3, stage));
+          }
+
+          const nextThemeIdx = Math.floor(elapsed / 20) % RUN_THEMES.length;
+          if (nextThemeIdx !== currentThemeIdx) {
+            currentThemeIdx = nextThemeIdx;
+            themeBannerText = RUN_THEMES[currentThemeIdx].name;
+            themeBannerTimer = 2.4;
+          }
+
+          // 3. 하이라이트 이벤트: "3, 2, 1 용암 파도 (The Floor is Lava!)"
+          const geom = getTrackGeom(w, h);
+          if (!lavaWave) {
+            lavaEventCooldown -= dt;
+            if (lavaEventCooldown <= 0 && timeLeft > 6) {
+              const safeLane = Math.floor(Math.random() * 3);
+              lavaWave = { phase: 'warn', timer: 3.5, safeLane, resolved: false };
+              engine.audio.playSfx('warning');
+            }
+          } else {
+            lavaWave.timer -= dt;
+            if (lavaWave.phase === 'warn' && lavaWave.timer <= 0) {
+              lavaWave.phase = 'surge';
+              lavaWave.timer = 1.6;
+              // 판정: 안전한 초록 길에 서 있거나 무적 별 상태면 성공!
+              const isSafe = Math.abs(runnerLanePos - lavaWave.safeLane) < 0.48 || starInvulnTimer > 0;
+              if (isSafe) {
+                dodgedCount++;
+                combo++;
+                if (combo > maxCombo) maxCombo = combo;
+                score += 150;
+                puppyMood = 'cheer';
+                puppyTimer = 1.5;
+                engine.audio.playSfx('star');
+                const pt = projectLane(geom, runnerLanePos, PLAYER_Z);
+                spawnParticles(pt.x, pt.y - 30, '#4ade80', 22);
+                addFloatText('🎉 용암 피했다! +150', w * 0.5, h * 0.42, '#4ade80');
+              } else {
+                combo = 0;
+                hotHopTimer = 0.65;
+                shakeTimer = 0.28;
+                puppyMood = 'surprised';
+                puppyTimer = 1.2;
+                engine.audio.playSfx('boing');
+                const pt = projectLane(geom, runnerLanePos, PLAYER_Z);
+                spawnParticles(pt.x, pt.y, '#f97316', 16);
+                addFloatText('🔥 앗 뜨거! 깡총!', pt.x, pt.y - 44, '#fde047');
+              }
+            } else if (lavaWave.phase === 'surge' && lavaWave.timer <= 0) {
+              lavaWave = null;
+              lavaEventCooldown = 12.0 + Math.random() * 3.0;
+            }
+          }
+
+          // 4. 일반 용암 웅덩이 & 코인/무적별 스폰 (용암 파도 중엔 잠시 멈춤)
+          if (!lavaWave) {
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+              spawnLavaObstacle();
+              spawnTimer = Math.max(2.0, 2.8 - (stage - 1) * 0.18) + Math.random() * 0.4;
+            }
+          }
+          coinTimer -= dt;
+          if (coinTimer <= 0) {
+            spawnCoinOrStar();
+            coinTimer = 4.2 + Math.random() * 2.0;
+          }
+
+          // 5. 오브젝트 이동 및 충돌/회피 판정
+          for (let i = objects.length - 1; i >= 0; i--) {
+            const o = objects[i];
+            o.z += curSpeed * dt;
+
+            const inZ = Math.abs(o.z - PLAYER_Z) < 0.085;
+            const inLane = Math.abs(o.lane - runnerLanePos) < 0.42;
+
+            if (inZ && inLane) {
+              const pt = projectLane(geom, o.lane, o.z);
+              if (o.type === 'coin' && !o.collected) {
+                o.collected = true;
+                score += 50;
+                engine.audio.playSfx('coin');
+                spawnParticles(pt.x, pt.y, '#facc15', 10);
+                addFloatText('🪙 +50', pt.x, pt.y - 26, '#fde047');
+                objects.splice(i, 1);
+                continue;
+              } else if (o.type === 'star' && !o.collected) {
+                o.collected = true;
+                starInvulnTimer = 5.5;
+                score += 100;
+                puppyMood = 'cheer';
+                puppyTimer = 1.5;
+                engine.audio.playSfx('fever');
+                spawnParticles(pt.x, pt.y, '#f472b6', 20);
+                addFloatText('⭐ 무지개 무적! +100', pt.x, pt.y - 38, '#fde047');
+                objects.splice(i, 1);
+                continue;
+              } else if (o.type === 'lava' && !o.hit) {
+                o.hit = true;
+                if (starInvulnTimer > 0) {
+                  dodgedCount++;
+                  score += 100;
+                  engine.audio.playSfx('pop');
+                  spawnParticles(pt.x, pt.y, '#f472b6', 16);
+                  addFloatText('⭐ 무적 통과! +100', pt.x, pt.y - 36, '#4ade80');
+                } else if (invulnTimer <= 0) {
+                  combo = 0;
+                  hotHopTimer = 0.65;
+                  invulnTimer = 1.4;
+                  shakeTimer = 0.22;
+                  puppyMood = 'surprised';
+                  puppyTimer = 1.2;
+                  engine.audio.playSfx('boing');
+                  spawnParticles(pt.x, pt.y, '#f97316', 14);
+                  addFloatText('🔥 앗 뜨거! 깡총!', pt.x, pt.y - 42, '#fde047');
+                }
+              }
+            }
+
+            // 용암 회피 성공
+            if (o.type === 'lava' && !o.passed && !o.hit && o.z > PLAYER_Z + 0.08) {
+              o.passed = true;
+              dodgedCount++;
+              combo++;
+              if (combo > maxCombo) maxCombo = combo;
+              score += 80;
+              puppyMood = 'cheer';
+              puppyTimer = 0.9;
+              engine.audio.playSfx('dodge');
+              const pt = projectLane(geom, runnerLanePos, PLAYER_Z - 0.08);
+              addFloatText('💨 슝! +80', pt.x, pt.y - 42, '#4ade80');
+            }
+
+            if (o.z > 1.22) objects.splice(i, 1);
+          }
+
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 300 * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+          }
+          for (let i = floatTexts.length - 1; i >= 0; i--) {
+            const ft = floatTexts[i];
+            ft.y += ft.vy * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) floatTexts.splice(i, 1);
+          }
+        },
+
+        render(ctx, w, h) {
+          const theme = RUN_THEMES[currentThemeIdx];
+          const geom = getTrackGeom(w, h);
+
+          ctx.save();
+          if (shakeTimer > 0) {
+            ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 8);
+          }
+
+          // 1. 상단 16비트 하늘 + 배경 화산/성
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, geom.horizonY);
+          skyGrad.addColorStop(0, theme.skyTop);
+          skyGrad.addColorStop(0.55, theme.skyMid);
+          skyGrad.addColorStop(1, theme.skyBot);
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, w, geom.horizonY + 4);
+
+          // 원경 화산 산봉우리
+          ctx.fillStyle = theme.id === 'volcano' ? '#7f1d1d' : '#64748b';
+          ctx.beginPath();
+          ctx.moveTo(w * 0.08, geom.horizonY);
+          ctx.lineTo(w * 0.22, geom.horizonY - 64);
+          ctx.lineTo(w * 0.28, geom.horizonY - 64);
+          ctx.lineTo(w * 0.42, geom.horizonY);
+          ctx.closePath();
+          ctx.fill();
+          // 화산 분화구 빛
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(w * 0.22, geom.horizonY - 66, w * 0.06, 6);
+
+          // 구름
+          ctx.fillStyle = 'rgba(255,255,255,0.88)';
+          for (let i = 0; i < 4; i++) {
+            const cx = ((i * 280 + elapsed * 12) % (w + 180)) - 90;
+            const cy = 44 + (i % 2) * 30;
+            ctx.fillRect(cx, cy, 68, 16);
+            ctx.fillRect(cx + 14, cy - 11, 38, 13);
+          }
+
+          // 2. 원근감 3레인 달리기 트랙 (Floor is Lava 이벤트 시 용암/안전길 컬러 전환!)
+          const stripes = 22;
+          for (let s = 0; s < stripes; s++) {
+            const z0 = s / stripes;
+            const z1 = (s + 1) / stripes;
+            const p0 = Math.pow(z0, 1.8);
+            const p1 = Math.pow(z1, 1.8);
+            const y0 = geom.horizonY + p0 * geom.trackH;
+            const y1 = geom.horizonY + p1 * geom.trackH + 1;
+            const rw0 = geom.topW + (geom.botW - geom.topW) * p0;
+            const rw1 = geom.topW + (geom.botW - geom.topW) * p1;
+            const alt = (Math.floor(trackScroll) + s) % 2 === 0;
+
+            ctx.fillStyle = alt ? theme.grassA : theme.grassB;
+            ctx.fillRect(0, y0, w, y1 - y0);
+
+            // 3개 레인 개별 색칠 (용암 파도 시 안전 레인=초록 반짝, 나머지=시뻘건 용암!)
+            for (let lane = 0; lane < 3; lane++) {
+              const l0 = geom.cx + ((lane - 1.5) / 3) * rw0;
+              const r0 = geom.cx + ((lane - 0.5) / 3) * rw0;
+              const l1 = geom.cx + ((lane - 1.5) / 3) * rw1;
+              const r1 = geom.cx + ((lane - 0.5) / 3) * rw1;
+
+              let fillCol = alt ? theme.trackA : theme.trackB;
+              if (lavaWave) {
+                if (lane === lavaWave.safeLane) {
+                  const blink = Math.floor(elapsed * 8) % 2 === 0;
+                  fillCol = blink ? '#4ade80' : '#22c55e';
+                } else if (lavaWave.phase === 'surge') {
+                  fillCol = alt ? '#ef4444' : '#f97316';
+                } else {
+                  fillCol = alt ? '#fca5a5' : '#fecaca';
+                }
+              }
+
+              ctx.fillStyle = fillCol;
+              ctx.beginPath();
+              ctx.moveTo(l0, y0);
+              ctx.lineTo(r0, y0);
+              ctx.lineTo(r1, y1);
+              ctx.lineTo(l1, y1);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            // 레인 구분선
+            ctx.fillStyle = '#ffffff';
+            [-1 / 6, 1 / 6].forEach((ratio) => {
+              if (!alt) return;
+              const lx0 = geom.cx + rw0 * ratio;
+              const lx1 = geom.cx + rw1 * ratio;
+              const dw0 = Math.max(2, rw0 * 0.012);
+              const dw1 = Math.max(3, rw1 * 0.014);
+              ctx.beginPath();
+              ctx.moveTo(lx0 - dw0, y0);
+              ctx.lineTo(lx0 + dw0, y0);
+              ctx.lineTo(lx1 + dw1, y1);
+              ctx.lineTo(lx1 - dw1, y1);
+              ctx.closePath();
+              ctx.fill();
+            });
+          }
+
+          // 3. Floor is Lava 안전 레인 큰 화살표 & 카운트다운 배너!
+          if (lavaWave) {
+            const safePt = projectLane(geom, lavaWave.safeLane, 0.55);
+            ctx.save();
+            ctx.font = 'bold 28px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 6;
+            const arrowTxt = '🟩 여기로! ▼';
+            ctx.strokeText(arrowTxt, safePt.x, safePt.y - 24 + Math.sin(elapsed * 12) * 6);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillText(arrowTxt, safePt.x, safePt.y - 24 + Math.sin(elapsed * 12) * 6);
+
+            const banner = lavaWave.phase === 'warn'
+              ? `🌋 용암이 온다! 초록 길로 피해요! (${Math.ceil(lavaWave.timer)})`
+              : '🔥 용암 파도 통과 중! 🔥';
+            ctx.font = 'bold 22px DungGeunMo, Jua, sans-serif';
+            ctx.strokeText(banner, w * 0.5, geom.horizonY - 22);
+            ctx.fillStyle = lavaWave.phase === 'warn' ? '#fde047' : '#fb7185';
+            ctx.fillText(banner, w * 0.5, geom.horizonY - 22);
+            ctx.restore();
+          } else if (themeBannerTimer > 0) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, themeBannerTimer * 1.5);
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(themeBannerText, w * 0.5, geom.horizonY - 24);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(themeBannerText, w * 0.5, geom.horizonY - 24);
+            ctx.restore();
+          }
+
+          // 4. 오브젝트 & 달리는 캐릭터 Z-정렬 렌더링
+          const sorted = [...objects].filter(o => o.z >= 0).sort((a, b) => a.z - b.z);
+          let playerDrawn = false;
+          const playerPt = projectLane(geom, runnerLanePos, PLAYER_Z);
+
+          sorted.forEach((o) => {
+            if (!playerDrawn && o.z >= PLAYER_Z) {
+              drawRunningCharacter(ctx, playerPt.x, playerPt.y, playerPt.scale * 1.15);
+              playerDrawn = true;
+            }
+            const pt = projectLane(geom, o.lane, o.z);
+            if (o.type === 'lava') drawLavaPool(ctx, pt.x, pt.y, pt.scale * 1.25);
+            else if (o.type === 'coin') drawCoin(ctx, pt.x, pt.y, pt.scale * 1.18);
+            else if (o.type === 'star') PixelArt.drawStar(ctx, pt.x, pt.y - 12 * pt.scale, 24 * pt.scale, elapsed * 6);
+          });
+          if (!playerDrawn) {
+            drawRunningCharacter(ctx, playerPt.x, playerPt.y, playerPt.scale * 1.15);
+          }
+
+          // 5. 파티클, 텍스트, 강아지
+          particles.forEach((p) => {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = Math.max(0, p.life * 1.7);
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          });
+          ctx.globalAlpha = 1;
+
+          floatTexts.forEach((ft) => {
+            ctx.font = 'bold 24px DungGeunMo, Jua, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 5;
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+          });
+
+          PixelArt.drawPuppy(ctx, 52, h - 54, puppyMood, elapsed);
+          ctx.restore();
+        },
+
+        stop() {
+          window.removeEventListener('keydown', onKeyDown);
+          engine.audio.stopBgm();
+        }
+      };
+    }
+
+    /* -----------------------------------------------------------
      * 5. 확장형 GAMES 레지스트리 (새 게임은 여기에 카드만 추가!)
      * ----------------------------------------------------------- */
     const GAMES = [
@@ -8919,6 +9641,14 @@
         unlocked: true,
         description: '콩잎을 밟고 거인의 성까지 올라가요!',
         createInstance: createBeanstalkJumpGame
+      },
+      {
+        id: 'lavaRun',
+        title: '9. 용암 피해 달려라!',
+        icon: '🌋',
+        unlocked: true,
+        description: '3레인 길을 달리며 용암을 피해요!',
+        createInstance: createLavaRunGame
       }
     ];
 
@@ -8958,7 +9688,7 @@
       hangulDifficulty: 'easy', // 'easy' | 'normal' | 'challenge'
       restInterval: 3, // 3판마다 휴식 알림 (0이면 끄기)
       sessionGamesPlayed: 0,
-      highScores: { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0 },
+      highScores: { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0, lavaRun: 0 },
       dailyStamps: { date: getTodayKey(), count: 0 },
       wakeLockSentinel: null,
       calibration: { shoulderWidth: 0.18, headY: 0.25, bodyCenterX: 0.5, bodyHeightRatio: 0.62 },
@@ -9081,7 +9811,9 @@
                   ? '지켜낸 톡톡: '
                   : gidLabel === 'beanstalkJump'
                     ? '올라간 높이(m): '
-                    : gidLabel === 'bubblePop'
+                    : gidLabel === 'lavaRun'
+                      ? '피한 용암: '
+                      : gidLabel === 'bubblePop'
                   ? (this.hangulDifficulty === 'free' ? '터뜨린 방울: ' : '찾은 한글: ')
                   : '피한 돌: ';
         }
@@ -9482,7 +10214,7 @@
     // 기록 초기화 버튼
     document.getElementById('resetProgressBtn').addEventListener('click', () => {
       if (!confirm('최고 점수와 오늘의 칭찬 도장 기록을 초기화할까요?')) return;
-      engine.highScores = { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0 };
+      engine.highScores = { dodgeRocks: 0, fruitCatch: 0, bubblePop: 0, handleRacing: 0, pirateBoat: 0, skyPlane: 0, balloonKeepUp: 0, beanstalkJump: 0, lavaRun: 0 };
       engine.dailyStamps = { date: getTodayKey(), count: 0 };
       engine.sessionGamesPlayed = 0;
       engine.saveState();
