@@ -316,10 +316,15 @@
             </div>
           </div>
 
-          <!-- AI 성우 톤 통일 토글 -->
+          <!-- AI 성우 톤 통일 & TV 미러링 소리 고정 토글 -->
           <label class="flex items-center gap-2.5 bg-emerald-50 border-2 border-slate-800 rounded-xl px-3 py-2 cursor-pointer text-sm sm:text-base text-slate-800">
             <input id="aiVoiceOnlyToggle" type="checkbox" checked class="w-5 h-5 accent-emerald-500" />
             <span>🎙️ <b>AI 성우 톤 통일</b> (MP3 없는 동적 멘트에 기계음 섞임 방지 · 말풍선만 표시)</span>
+          </label>
+
+          <label class="flex items-center gap-2.5 bg-sky-50 border-2 border-slate-800 rounded-xl px-3 py-2 cursor-pointer text-sm sm:text-base text-slate-800">
+            <input id="tvMirrorModeToggle" type="checkbox" checked class="w-5 h-5 accent-sky-500" />
+            <span>📺 <b>TV 미러링 음성 고정</b> (아이폰 스피커로 말소리 새는 현상 차단 · TV로만 MP3·효과음 출력)</span>
           </label>
 
           <!-- 화면 모드 & 캐릭터 & 한글 난이도 -->
@@ -621,6 +626,7 @@
         this.currentUtterId = 0;
         this.selectedVoiceName = 'ai_mp3';
         this.aiVoiceOnly = true;
+        this.tvMirrorMode = true;
         this.speechRate = 1.15;
         this._activeUtterance = null;
         this.onSpeechCallback = null;
@@ -960,6 +966,10 @@
           const fallbackToTts = () => {
             if (myId !== this.currentUtterId) return;
             this.isAudioPlaying = false;
+            if (this.tvMirrorMode) {
+              restoreAudio();
+              return;
+            }
             this._speakWithWebSpeech(text, { priority: true, myId });
           };
 
@@ -990,7 +1000,13 @@
           }
         }
 
-        // 2순위: AI 성우 톤 통일이 켜져 있고 하윤 AI MP3 모드라면 기계음(TTS) 섞임 방지 (한글 단어 학습 등 필수 발음 제외)
+        // 2순위: TV 미러링 음성 고정 모드에서는 iOS 아이폰 스피커로 새는 브라우저 TTS를 원천 차단
+        if (this.tvMirrorMode) {
+          this.lastTtsTime = now;
+          return;
+        }
+
+        // 3순위: AI 성우 톤 통일이 켜져 있고 하윤 AI MP3 모드라면 기계음(TTS) 섞임 방지 (한글 단어 학습 등 필수 발음 제외)
         if (this.selectedVoiceName === 'ai_mp3' && currentName === '하윤' && this.aiVoiceOnly && !allowTtsFallback) {
           this.lastTtsTime = now;
           return;
@@ -7767,6 +7783,7 @@
             hangulDifficulty: this.hangulDifficulty,
             selectedVoiceName: this.audio.selectedVoiceName,
             aiVoiceOnly: this.audio.aiVoiceOnly,
+            tvMirrorMode: this.audio.tvMirrorMode,
             speechRate: this.audio.speechRate,
             bgmEnabled: this.audio.bgmEnabled,
             ttsEnabled: this.audio.ttsEnabled,
@@ -7790,6 +7807,7 @@
           if (['free', 'easy', 'normal', 'challenge'].includes(s.hangulDifficulty)) this.hangulDifficulty = s.hangulDifficulty;
           if (typeof s.selectedVoiceName === 'string') this.audio.selectedVoiceName = s.selectedVoiceName;
           if (typeof s.aiVoiceOnly === 'boolean') this.audio.aiVoiceOnly = s.aiVoiceOnly;
+          if (typeof s.tvMirrorMode === 'boolean') this.audio.tvMirrorMode = s.tvMirrorMode;
           if (typeof s.speechRate === 'number') this.audio.speechRate = s.speechRate;
           if (typeof s.bgmEnabled === 'boolean') this.audio.bgmEnabled = s.bgmEnabled;
           if (typeof s.ttsEnabled === 'boolean') this.audio.ttsEnabled = s.ttsEnabled;
@@ -8234,11 +8252,19 @@
       if (e.target === parentSettingsModal) closeSettingsModal();
     });
 
-    // AI 성우 톤 통일 토글 & 휴식 알림 주기 바인딩
+    // AI 성우 톤 통일 토글, TV 미러링 음성 고정 & 휴식 알림 주기 바인딩
     const aiVoiceOnlyToggle = document.getElementById('aiVoiceOnlyToggle');
     aiVoiceOnlyToggle.checked = engine.audio.aiVoiceOnly;
     aiVoiceOnlyToggle.addEventListener('change', () => {
       engine.audio.aiVoiceOnly = aiVoiceOnlyToggle.checked;
+      engine.saveState();
+    });
+
+    const tvMirrorModeToggle = document.getElementById('tvMirrorModeToggle');
+    tvMirrorModeToggle.checked = engine.audio.tvMirrorMode;
+    tvMirrorModeToggle.addEventListener('change', () => {
+      engine.audio.tvMirrorMode = tvMirrorModeToggle.checked;
+      if (engine.audio.tvMirrorMode) engine.audio.cancelTts();
       engine.saveState();
     });
 
