@@ -7809,10 +7809,10 @@
         if (b.hitCooldown > 0) return;
         b.hitCooldown = 0.26;
         b.squash = 1.0;
-        const lift = b.kind === 'rainbow' ? -Math.max(195, h * 0.34) : -Math.max(220, h * 0.38);
+        const lift = b.kind === 'rainbow' ? -Math.max(300, h * 0.50) : -Math.max(340, h * 0.56);
         b.vy = lift;
-        const pushX = Math.max(-95, Math.min(95, (b.x - sourceX) * 1.6));
-        b.vx = pushX + (Math.random() - 0.5) * 22;
+        const pushX = Math.max(-95, Math.min(95, (b.x - sourceX) * 1.5));
+        b.vx = pushX + (Math.random() - 0.5) * 20;
 
         bounceCount++;
         combo++;
@@ -8003,9 +8003,9 @@
             hitPts.push({ x: body.centerX * w, y: body.headY * h, pad: 34 });
           }
 
-          // 풍선 물리 업데이트 (아이 눈높이 깃털처럼 아주 천천히 둥실둥실!)
-          const gravity = Math.max(85, h * 0.135);
-          const maxFallVy = Math.max(82, h * 0.13);
+          // 풍선 물리 업데이트 (높이 둥실 올라갔다가 깃털처럼 아주 천천히 내려옴!)
+          const gravity = Math.max(78, h * 0.12);
+          const maxFallVy = Math.max(76, h * 0.12);
           for (let i = balloons.length - 1; i >= 0; i--) {
             const b = balloons[i];
             if (b.hitCooldown > 0) b.hitCooldown = Math.max(0, b.hitCooldown - dt);
@@ -8061,7 +8061,7 @@
               if (feverTimer > 0) {
                 // 트램펄린 파티 피버 중에는 바닥에서 자동 튕겨 오름!
                 b.y = floorY - b.r - 6;
-                b.vy = -Math.max(225, h * 0.39);
+                b.vy = -Math.max(340, h * 0.56);
                 b.squash = 1.0;
                 engine.audio.playSfx('boing');
                 spawnParticles(b.x, floorY - 6, '#f472b6', 12);
