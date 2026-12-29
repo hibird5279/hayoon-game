@@ -8269,8 +8269,8 @@
      * ----------------------------------------------------------- */
     function createBeanstalkJumpGame(engine) {
       let score = 0;
-      let timeLeft = 45;
-      let nextCheckpointM = 40;
+      let timeLeft = 60;
+      let nextCheckpointM = 30;
       let heightM = 0;
       let maxHeightM = 0;
       let combo = 0;
@@ -8287,14 +8287,15 @@
       // 플레이어 월드 좌표 (x: 0~1 PlayZone 정규화, y: 월드 픽셀, 위로 갈수록 작아짐)
       let pNormX = 0.5;
       let pWorldY = 0;
-      let pVy = -420;
+      let pVy = -350;
       let highestGenY = 0;
+      let lastLeafNormX = 0.5;
       let platforms = []; // { normX, y, wNorm, type: 'leaf'|'spring'|'cloud', vx, hit }
       let collectibles = []; // { normX, y, type: 'star'|'bean', collected, pulse }
       let particles = [];
       let floatTexts = [];
 
-      const CHECKPOINT_STEP_M = 40;
+      const CHECKPOINT_STEP_M = 30;
       const CHECKPOINT_BONUS_SEC = 15;
       const GOAL_M = 200;
       const PX_PER_M = 24;
@@ -8338,23 +8339,26 @@
 
       const generatePlatformsUpTo = (targetWorldY) => {
         while (highestGenY > targetWorldY) {
-          const stepY = 92 + Math.random() * 34; // 아이가 쉽게 닿는 적당한 간격
+          const stepY = 68 + Math.random() * 24; // 아이가 아주 쉽게 닿는 촘촘한 간격
           highestGenY -= stepY;
           const m = Math.max(0, -highestGenY / PX_PER_M);
           const r = Math.random();
-          const type = r < 0.16 ? 'spring' : (r < 0.34 && m > 35 ? 'cloud' : 'leaf');
-          const normX = 0.16 + Math.random() * 0.68;
+          const type = r < 0.20 ? 'spring' : (r < 0.34 && m > 45 ? 'cloud' : 'leaf');
+          // 직전 발판에서 너무 멀리 떨어지지 않게 배치 (최대 ±0.32)
+          const deltaX = (Math.random() - 0.5) * 0.62;
+          const normX = Math.max(0.20, Math.min(0.80, lastLeafNormX + deltaX));
+          lastLeafNormX = normX;
           platforms.push({
             normX,
             y: highestGenY,
-            wNorm: type === 'spring' ? 0.28 : 0.32,
+            wNorm: type === 'spring' ? 0.34 : 0.38,
             type,
-            vx: type === 'cloud' ? (Math.random() < 0.5 ? -0.075 : 0.075) : 0
+            vx: type === 'cloud' ? (Math.random() < 0.5 ? -0.055 : 0.055) : 0
           });
-          if (Math.random() < 0.42) {
+          if (Math.random() < 0.45) {
             collectibles.push({
               normX,
-              y: highestGenY - 46,
+              y: highestGenY - 42,
               type: Math.random() < 0.65 ? 'star' : 'bean',
               collected: false,
               pulse: Math.random() * 6
@@ -8370,8 +8374,8 @@
         } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
           pNormX = Math.min(0.92, pNormX + 0.12);
         } else if (e.key === ' ' || e.key === 'ArrowUp') {
-          if (superJumpCooldown <= 0 && pVy > -100) {
-            pVy = -500;
+          if (superJumpCooldown <= 0 && pVy > -80) {
+            pVy = -410;
             superJumpCooldown = 1.4;
             engine.audio.playSfx('boost');
           }
@@ -8381,7 +8385,7 @@
       return {
         start() {
           score = 0;
-          timeLeft = 45;
+          timeLeft = 60;
           nextCheckpointM = CHECKPOINT_STEP_M;
           heightM = 0;
           maxHeightM = 0;
@@ -8394,14 +8398,15 @@
           superJumpCooldown = 0;
           pNormX = 0.5;
           pWorldY = 0;
-          pVy = -420;
+          pVy = -355;
           cameraY = -280;
+          lastLeafNormX = 0.62;
           platforms = [
-            { normX: 0.5, y: 12, wNorm: 0.44, type: 'leaf', vx: 0 },
-            { normX: 0.28, y: -96, wNorm: 0.34, type: 'leaf', vx: 0 },
-            { normX: 0.72, y: -195, wNorm: 0.34, type: 'spring', vx: 0 }
+            { normX: 0.5, y: 12, wNorm: 0.52, type: 'leaf', vx: 0 },
+            { normX: 0.35, y: -74, wNorm: 0.40, type: 'leaf', vx: 0 },
+            { normX: 0.62, y: -152, wNorm: 0.38, type: 'spring', vx: 0 }
           ];
-          highestGenY = -195;
+          highestGenY = -152;
           collectibles = [];
           particles = [];
           floatTexts = [];
@@ -8413,7 +8418,7 @@
           updateHud();
 
           const voc = getVocative(engine.childName);
-          engine.audio.speak(`${voc}, 40미터마다 시간이 늘어나! 콩잎을 밟고 신나게 높이 올라가 보자!`, { priority: true });
+          engine.audio.speak(`${voc}, 30미터마다 시간이 늘어나! 콩잎을 밟고 천천히 높이 올라가 보자!`, { priority: true });
         },
 
         update(dt, w, h) {
@@ -8452,8 +8457,8 @@
             if (!engine.camera.touchMode && superJumpCooldown <= 0) {
               const leftArmUp = Boolean(body.leftHand && body.leftHand.y < body.bodyY - 0.08);
               const rightArmUp = Boolean(body.rightHand && body.rightHand.y < body.bodyY - 0.08);
-              if (leftArmUp && rightArmUp && pVy > -80 && pVy < 130) {
-                pVy = -495;
+              if (leftArmUp && rightArmUp && pVy > -70 && pVy < 120) {
+                pVy = -400;
                 superJumpCooldown = 1.6;
                 engine.audio.playSfx('boost');
                 const sx = zone.left + pNormX * zone.width;
@@ -8464,29 +8469,29 @@
             }
           }
 
-          // 중력 및 점프 물리 (아이 수준에 맞춘 아주 느리고 둥실둥실한 저중력 점프!)
+          // 중력 및 점프 물리 (우주/구름처럼 아주 오래 공중에 떠 있는 초저중력!)
           const prevWorldY = pWorldY;
-          pVy += 520 * dt;
+          pVy += 300 * dt;
           pWorldY += pVy * dt;
 
           // 움직이는 구름 발판 업데이트
           platforms.forEach((pl) => {
             if (pl.vx !== 0) {
               pl.normX += pl.vx * dt;
-              if (pl.normX < 0.16 || pl.normX > 0.84) pl.vx = -pl.vx;
+              if (pl.normX < 0.18 || pl.normX > 0.82) pl.vx = -pl.vx;
             }
           });
 
-          // 하강 중 발판 착지 판정
+          // 하강 중 발판 착지 판정 (아주 관대한 착지 폭)
           if (pVy > 0) {
             for (let i = 0; i < platforms.length; i++) {
               const pl = platforms[i];
-              const crossedY = prevWorldY <= pl.y + 8 && pWorldY >= pl.y - 6;
-              const withinX = Math.abs(pNormX - pl.normX) <= pl.wNorm * 0.60;
+              const crossedY = prevWorldY <= pl.y + 10 && pWorldY >= pl.y - 8;
+              const withinX = Math.abs(pNormX - pl.normX) <= pl.wNorm * 0.64;
               if (crossedY && withinX) {
                 pWorldY = pl.y;
                 const isSpring = pl.type === 'spring';
-                pVy = isSpring ? -635 : -435;
+                pVy = isSpring ? -500 : -355;
                 combo++;
                 if (combo > maxCombo) maxCombo = combo;
                 score += isSpring ? 40 : 10;
@@ -8588,7 +8593,7 @@
             const rescuePl = visiblePl[0] || { normX: 0.5, y: cameraY + h * 0.65 };
             pNormX = rescuePl.normX;
             pWorldY = rescuePl.y - 10;
-            pVy = -520;
+            pVy = -430;
             const sx = zone.left + pNormX * zone.width;
             floatTexts.push({ x: sx, y: h * 0.62, text: '☁️ 구름이 푹신하게 받아줬어요!', color: '#7dd3fc', life: 1.2 });
           }
